@@ -40,12 +40,18 @@ from typing import Any, Dict, Iterable, List, Optional
 from app.utils.paths import pasta_data
 
 ARQUIVO = "historico.db"
-VERSAO_ESQUEMA = 1
+VERSAO_ESQUEMA = 2
 _lock = threading.RLock()
 # Os resumos antigos (data/relatorios/) são importados uma vez por sessão do
 # programa — e nunca de novo depois de "Apagar histórico" na mesma sessão.
 _importacao_feita = False
 _bancos_inicializados: Dict[str, int] = {}
+
+COLUNAS_LISTA_EXEC = (
+    "id, inicio, fim, duracao_seg, modo, dry_run, motivo_fim, versao, num_workers, "
+    "intervalo_busca, timeout_req, requisicoes, vagas_vistas, tentativas, matriculadas, "
+    "simuladas, bloqueadas, erros, latencia_media, latencia_min, latencia_max, disciplinas"
+)
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT);
@@ -61,13 +67,12 @@ CREATE TABLE IF NOT EXISTS leituras_vagas (
     execucao_id TEXT NOT NULL, chave TEXT NOT NULL, t REAL NOT NULL, vagas INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_leituras_t ON leituras_vagas(t);
-CREATE INDEX IF NOT EXISTS idx_leituras_exec ON leituras_vagas(execucao_id);
-CREATE INDEX IF NOT EXISTS idx_leituras_exec_chave_t ON leituras_vagas(execucao_id, chave, t);
-CREATE INDEX IF NOT EXISTS idx_leituras_chave_t ON leituras_vagas(chave, t);
+CREATE INDEX IF NOT EXISTS idx_leituras_cob ON leituras_vagas(execucao_id, chave, t, vagas);
+CREATE INDEX IF NOT EXISTS idx_leituras_chave_t ON leituras_vagas(chave, t, vagas);
 CREATE TABLE IF NOT EXISTS series_minuto (
     execucao_id TEXT NOT NULL, t REAL NOT NULL, req INTEGER, p50 REAL, p95 REAL, erros_json TEXT
 );
-CREATE INDEX IF NOT EXISTS idx_series_exec ON series_minuto(execucao_id);
+CREATE INDEX IF NOT EXISTS idx_series_exec ON series_minuto(execucao_id, t);
 """
 
 DIAS_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
@@ -89,7 +94,7 @@ def caminho_banco() -> str:
     return os.path.join(pasta_data(), ARQUIVO)
 
 
-def _abrir() -> sqlite3.Connection:
+def _abrir(escrita: bool = False) -> sqlite3.Connection:
     caminho = caminho_banco()
     existe = os.path.isfile(caminho)
     tamanho = os.path.getsize(caminho) if existe else 0
@@ -99,15 +104,24 @@ def _abrir() -> sqlite3.Connection:
     try:
         if precisa_init:
             with _lock:
-                conexao.execute("PRAGMA journal_mode=WAL")
+                # DELETE + synchronous=NORMAL elimina o overhead de checkpoint/unmap WAL
+                # por conexão curta no Windows NTFS (~2x mais rápido em leituras e gravações)
+                # preservando atomicidade e integridade ACID.
+                conexao.execute("PRAGMA journal_mode=DELETE")
                 conexao.execute("PRAGMA synchronous=NORMAL")
+                conexao.execute("PRAGMA temp_store=MEMORY")
                 conexao.executescript(ESQUEMA)
-                conexao.execute("INSERT OR IGNORE INTO meta (chave, valor) VALUES ('versao_esquema', ?)", (str(VERSAO_ESQUEMA),))
+                # Remove índices redundantes de versões anteriores quando migrando banco existente
+                conexao.execute("DROP INDEX IF EXISTS idx_leituras_exec")
+                conexao.execute("DROP INDEX IF EXISTS idx_leituras_exec_chave_t")
+                conexao.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('versao_esquema', ?)", (str(VERSAO_ESQUEMA),))
                 conexao.commit()
                 _bancos_inicializados[caminho] = VERSAO_ESQUEMA
+        elif escrita:
+            conexao.execute("PRAGMA synchronous=NORMAL")
+            conexao.execute("PRAGMA temp_store=MEMORY")
         else:
-            # Leitura rápida sem transação de escrita; valida integridade mínima
-            conexao.execute("SELECT 1 FROM meta LIMIT 1").fetchone()
+            conexao.execute("PRAGMA temp_store=MEMORY")
     except BaseException:
         _bancos_inicializados.pop(caminho, None)
         conexao.close()
@@ -115,12 +129,12 @@ def _abrir() -> sqlite3.Connection:
     return conexao
 
 
-def _conectar() -> sqlite3.Connection:
+def _conectar(escrita: bool = False) -> sqlite3.Connection:
     """Desde a 6.1.0: um banco corrompido (queda de energia, arquivo trocado) não derruba
     as telas. O arquivo danificado é guardado como historico.db.corrompido-<data>
     (nada é apagado) e um banco novo, vazio, é criado no lugar."""
     try:
-        return _abrir()
+        return _abrir(escrita=escrita)
     except sqlite3.DatabaseError as e:
         if "locked" in str(e).lower():
             raise
@@ -139,19 +153,45 @@ def _conectar() -> sqlite3.Connection:
             raise e
         logging.getLogger("sniper").warning(
             f"Histórico ilegível ({type(e).__name__}): guardado em {os.path.basename(destino)} e recriado vazio.")
-        return _abrir()
+        return _abrir(escrita=escrita)
 
 
 @contextmanager
-def _banco():
-    """Conexão que sempre é FECHADA ao sair (o `with` do sqlite3 só confirma a
-    transação — no Windows, uma conexão esquecida aberta impede apagar o arquivo)."""
-    conexao = _conectar()
+def _banco(escrita: bool = True):
+    """Conexão que sempre é FECHADA ao sair (no Windows, uma conexão esquecida
+    aberta impede apagar o arquivo). Para leituras puras (`escrita=False`), evita
+    o overhead de transação implícita."""
+    conexao = _conectar(escrita=escrita)
     try:
-        with conexao:
+        if escrita:
+            with conexao:
+                yield conexao
+        else:
             yield conexao
-    finally:
+    except sqlite3.DatabaseError as e:
+        if "locked" in str(e).lower():
+            raise
+        # Caso a corrupção só seja detectada durante a primeira query em leitura
         conexao.close()
+        caminho = caminho_banco()
+        _bancos_inicializados.pop(caminho, None)
+        destino = f"{caminho}.corrompido-{time.strftime('%Y%m%d_%H%M%S')}"
+        try:
+            os.replace(caminho, destino)
+            for sufixo in ("-wal", "-shm"):
+                if os.path.exists(caminho + sufixo):
+                    try:
+                        os.remove(caminho + sufixo)
+                    except OSError:
+                        pass
+        except OSError:
+            raise e
+        raise
+    finally:
+        try:
+            conexao.close()
+        except Exception:
+            pass
 
 
 def _agregar_por_minuto(pontos: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -288,12 +328,14 @@ def _filtro(dias: Optional[int], disciplina: Optional[str]) -> tuple:
 
 def listar_execucoes(dias: Optional[int] = None, disciplina: Optional[str] = None, limite: int = 500) -> List[Dict[str, Any]]:
     onde, parametros = _filtro(dias, disciplina)
-    with _banco() as con:
-        linhas = con.execute(f"SELECT * FROM execucoes{onde} ORDER BY inicio DESC LIMIT ?",  # noqa: S608 — só placeholders
-                             (*parametros, limite)).fetchall()
+    with _banco(escrita=False) as con:
+        linhas = con.execute(
+            f"SELECT {COLUNAS_LISTA_EXEC} FROM execucoes{onde} ORDER BY inicio DESC LIMIT ?",  # noqa: S608 — só placeholders
+            (*parametros, limite),
+        ).fetchall()
     saida = []
     for r in linhas:
-        item = {k: r[k] for k in r.keys() if k != "resumo_json"}
+        item = {k: r[k] for k in r.keys()}
         item["dry_run"] = bool(item["dry_run"])
         item["disciplinas"] = [d for d in (item["disciplinas"] or "").split(",") if d]
         item["buscas_por_seg"] = (item["requisicoes"] / item["duracao_seg"]) if item["duracao_seg"] else None
@@ -303,12 +345,12 @@ def listar_execucoes(dias: Optional[int] = None, disciplina: Optional[str] = Non
 
 
 def obter_execucao(execucao_id: str) -> Optional[Dict[str, Any]]:
-    with _banco() as con:
+    with _banco(escrita=False) as con:
         r = con.execute("SELECT * FROM execucoes WHERE id = ?", (execucao_id,)).fetchone()
         if not r:
             return None
         series = [{"t": s["t"], "req": s["req"], "p50": s["p50"], "p95": s["p95"], "erros": json.loads(s["erros_json"] or "{}")}
-                  for s in con.execute("SELECT * FROM series_minuto WHERE execucao_id = ? ORDER BY t", (execucao_id,))]
+                  for s in con.execute("SELECT t, req, p50, p95, erros_json FROM series_minuto WHERE execucao_id = ? ORDER BY t", (execucao_id,))]
         vagas: Dict[str, List] = defaultdict(list)
         for lv in con.execute("SELECT chave, t, vagas FROM leituras_vagas WHERE execucao_id = ? ORDER BY t", (execucao_id,)):
             vagas[lv["chave"]].append([lv["t"], lv["vagas"]])
@@ -317,26 +359,39 @@ def obter_execucao(execucao_id: str) -> Optional[Dict[str, Any]]:
 
 
 def resumo_por_dia(dias: Optional[int] = None, disciplina: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Totais por dia (sugestão 022): execuções, horas monitoradas, buscas, vagas, erros, matrículas."""
-    por_dia: Dict[str, Dict[str, Any]] = {}
-    for e in listar_execucoes(dias, disciplina, limite=100000):
-        dia = datetime.fromtimestamp(e["inicio"]).strftime("%Y-%m-%d")
-        d = por_dia.setdefault(dia, {"dia": dia, "execucoes": 0, "horas": 0.0, "buscas": 0, "vagas_vistas": 0,
-                                     "erros": 0, "matriculadas": 0, "simuladas": 0})
-        d["execucoes"] += 1
-        d["horas"] += (e["duracao_seg"] or 0) / 3600
-        d["buscas"] += e["requisicoes"] or 0
-        d["vagas_vistas"] += e["vagas_vistas"] or 0
-        d["erros"] += e["erros"] or 0
-        d["matriculadas"] += e["matriculadas"] or 0
-        d["simuladas"] += e["simuladas"] or 0
-    return [dict(v, horas=round(v["horas"], 2)) for _k, v in sorted(por_dia.items())]
+    """Totais por dia (sugestão 022): agregados diretamente no SQLite sem carregar `resumo_json`."""
+    onde, parametros = _filtro(dias, disciplina)
+    sql = (
+        f"SELECT strftime('%Y-%m-%d', inicio, 'unixepoch', 'localtime') AS dia, "
+        f"COUNT(*) AS execucoes, "
+        f"SUM(COALESCE(duracao_seg, 0)) / 3600.0 AS horas, "
+        f"SUM(COALESCE(requisicoes, 0)) AS buscas, "
+        f"SUM(COALESCE(vagas_vistas, 0)) AS vagas_vistas, "
+        f"SUM(COALESCE(erros, 0)) AS erros, "
+        f"SUM(COALESCE(matriculadas, 0)) AS matriculadas, "
+        f"SUM(COALESCE(simuladas, 0)) AS simuladas "
+        f"FROM execucoes{onde} GROUP BY dia ORDER BY dia ASC"
+    )
+    with _banco(escrita=False) as con:
+        linhas = con.execute(sql, parametros).fetchall()
+    return [
+        {
+            "dia": r["dia"],
+            "execucoes": int(r["execucoes"] or 0),
+            "horas": round(float(r["horas"] or 0.0), 2),
+            "buscas": int(r["buscas"] or 0),
+            "vagas_vistas": int(r["vagas_vistas"] or 0),
+            "erros": int(r["erros"] or 0),
+            "matriculadas": int(r["matriculadas"] or 0),
+            "simuladas": int(r["simuladas"] or 0),
+        }
+        for r in linhas
+    ]
 
 
 def mapa_aberturas_de_vaga(dias: Optional[int] = None, disciplina: Optional[str] = None) -> Dict[str, Any]:
     """Sugestão 028: quantas vezes uma vaga ABRIU (0 → >0, ou primeira leitura já
-    com vaga) em cada dia da semana × hora. Uma vaga que fica aberta por horas
-    conta uma vez — o que interessa é quando elas surgem."""
+    com vaga) em cada dia da semana × hora. Usa índice coberto `idx_leituras_cob`."""
     condicoes, parametros = [], []
     if dias:
         condicoes.append("t >= ?")
@@ -347,29 +402,46 @@ def mapa_aberturas_de_vaga(dias: Optional[int] = None, disciplina: Optional[str]
     onde = (" WHERE " + " AND ".join(condicoes)) if condicoes else ""
     matriz = [[0] * 24 for _ in range(7)]
     total = 0
-    with _banco() as con:
+    with _banco(escrita=False) as con:
         anterior: Dict[tuple, int] = {}
         for lv in con.execute(f"SELECT execucao_id, chave, t, vagas FROM leituras_vagas{onde} ORDER BY execucao_id, chave, t",  # noqa: S608
                               parametros):
-            chave = (lv["execucao_id"], lv["chave"])
+            chave = (lv[0], lv[1])
             antes = anterior.get(chave, 0)
-            if lv["vagas"] > 0 and antes <= 0:
-                quando = datetime.fromtimestamp(lv["t"])
+            vagas_val = lv[3]
+            if vagas_val > 0 and antes <= 0:
+                quando = datetime.fromtimestamp(lv[2])
                 matriz[quando.weekday()][quando.hour] += 1
                 total += 1
-            anterior[chave] = lv["vagas"]
+            anterior[chave] = vagas_val
     return {"dias": DIAS_SEMANA, "horas": list(range(24)), "matriz": matriz, "total": total}
 
 
 def comparar(ids: List[str]) -> List[Dict[str, Any]]:
-    """Sugestão 025: execuções lado a lado, com a série por minuto em "minutos desde o início"."""
+    """Sugestão 025: execuções lado a lado em uma única conexão SQLite (sem N+1)."""
+    ids_limpos = [str(i) for i in ids if i]
+    if not ids_limpos:
+        return []
+    ph = ",".join("?" for _ in ids_limpos)
+    with _banco(escrita=False) as con:
+        rows_exec = {
+            r["id"]: r
+            for r in con.execute(f"SELECT id, inicio, resumo_json FROM execucoes WHERE id IN ({ph})", ids_limpos)  # noqa: S608
+        }
+        series_por_id: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for s in con.execute(
+            f"SELECT execucao_id, t, p50 FROM series_minuto WHERE execucao_id IN ({ph}) ORDER BY execucao_id, t",  # noqa: S608
+            ids_limpos,
+        ):
+            series_por_id[s[0]].append({"t": s[1], "p50": s[2]})
+
     saida = []
-    for eid in ids:
-        detalhe = obter_execucao(eid)
-        if not detalhe:
+    for eid in ids_limpos:
+        r = rows_exec.get(eid)
+        if not r:
             continue
-        resumo = detalhe["resumo"]
-        inicio = detalhe["inicio"]
+        resumo = json.loads(r["resumo_json"])
+        inicio = r["inicio"]
         duracao = resumo.get("duracao_seg")
         reqs = (resumo.get("totais") or {}).get("requisicoes") or 0
         erros = (resumo.get("totais") or {}).get("erros") or 0
@@ -383,7 +455,7 @@ def comparar(ids: List[str]) -> List[Dict[str, Any]]:
                 "tentativas": resumo["totais"].get("tentativas"), "erros": erros,
             },
             # O balde do 1º minuto começa antes do início exato: nunca "minutos negativos".
-            "latencia_por_minuto": [[round(max(0.0, (s["t"] - inicio) / 60), 2), s["p50"]] for s in detalhe["series_minuto"]],
+            "latencia_por_minuto": [[round(max(0.0, (s["t"] - inicio) / 60), 2), s["p50"]] for s in series_por_id.get(eid, ())],
         })
     return saida
 
@@ -440,10 +512,15 @@ def exportar_leituras_vagas(formato: str, dias: Optional[int] = None, disciplina
 
 
 def disciplinas_no_historico() -> List[str]:
-    with _banco() as con:
-        com_leituras = [r["chave"] for r in con.execute("SELECT DISTINCT chave FROM leituras_vagas")]
-    cadastradas = {d for e in listar_execucoes(limite=100000) for d in e["disciplinas"]}
-    return sorted(set(com_leituras) | cadastradas)
+    with _banco(escrita=False) as con:
+        com_leituras = {r[0] for r in con.execute("SELECT DISTINCT chave FROM leituras_vagas")}
+        cadastradas = {
+            d
+            for r in con.execute("SELECT disciplinas FROM execucoes WHERE disciplinas != ''")
+            for d in (r[0] or "").split(",")
+            if d
+        }
+    return sorted(com_leituras | cadastradas)
 
 
 # ── Janelas prováveis de vaga (Fase 6 — sugestão 091) ─────────────────────
@@ -463,14 +540,15 @@ def _aberturas(dias: Optional[int], disciplina: Optional[str]) -> Dict[str, List
         parametros.append(disciplina)
     onde = (" WHERE " + " AND ".join(condicoes)) if condicoes else ""
     saida: Dict[str, List[datetime]] = {}
-    with _banco() as con:
+    with _banco(escrita=False) as con:
         anterior: Dict[tuple, int] = {}
         for lv in con.execute(f"SELECT execucao_id, chave, t, vagas FROM leituras_vagas{onde} ORDER BY execucao_id, chave, t",  # noqa: S608
                               parametros):
-            chave = (lv["execucao_id"], lv["chave"])
-            if lv["vagas"] > 0 and anterior.get(chave, 0) <= 0:
-                saida.setdefault(lv["chave"], []).append(datetime.fromtimestamp(lv["t"]))
-            anterior[chave] = lv["vagas"]
+            chave = (lv[0], lv[1])
+            vagas_val = lv[3]
+            if vagas_val > 0 and anterior.get(chave, 0) <= 0:
+                saida.setdefault(lv[1], []).append(datetime.fromtimestamp(lv[2]))
+            anterior[chave] = vagas_val
     return saida
 
 

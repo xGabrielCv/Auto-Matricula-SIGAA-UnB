@@ -183,12 +183,24 @@ def remover_plano(plano_id: str) -> bool:
     return True
 
 
+def duplicar_plano(plano_id: str, novo_nome: Optional[str] = None) -> Dict[str, Any]:
+    """Cria uma cópia independente de um plano existente."""
+    orig = obter_plano(plano_id)
+    if not orig:
+        raise ValueError("Plano não encontrado para duplicação.")
+    copia = copy.deepcopy(orig)
+    copia.pop("id", None)
+    copia["nome"] = (novo_nome or f"{orig['nome']} (cópia)").strip()[:80]
+    return salvar_plano(copia)
+
+
 def exportar_plano_json(plano_id: str) -> str:
+    from app.versao import VERSAO_APP
     plano = obter_plano(plano_id)
     if not plano:
         raise ValueError("Plano não encontrado.")
     copia = copy.deepcopy(plano)
-    copia["exportado_por"] = "SIGAA Sniper 7.0.0"
+    copia["exportado_por"] = f"SIGAA Sniper {VERSAO_APP}"
     return json.dumps(copia, ensure_ascii=False, indent=2)
 
 
@@ -260,6 +272,7 @@ def otimizar_plano(
     limite_solucoes: int = 5,
     max_nos: int = 80_000,
     max_ms: float = 500.0,
+    cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
     """Calcula as melhores combinações de turmas localmente com bitmask 105-bit.
 
@@ -420,15 +433,16 @@ def otimizar_plano(
     melhores: List[Tuple[float, List[_OpcaoTurma], int]] = []
     nos = 0
     truncado = False
+    motivo_truncamento: Optional[str] = None
     pior_top = float("-inf")
     cap_interna = max(limite_solucoes * 4, 12)
+    peso_por_cod = {it["codigo"]: PESO_PRIORIDADE.get(it.get("prioridade", "normal"), 2) for it, _ops in grupos_busca}
 
     def pontuar(sel: List[_OpcaoTurma], mask_total: int) -> Tuple[float, Dict[str, Any]]:
         met = metricas_mascara(mask_total)
         score = 0.0
         for op in sel:
-            it_match = next((g[0] for g in grupos_busca if g[0]["codigo"] == op.codigo), None)
-            peso = PESO_PRIORIDADE.get((it_match or {}).get("prioridade", "normal"), 2)
+            peso = peso_por_cod.get(op.codigo, 2)
             score += 200.0 * peso + op.bonus_professor + min(op.vagas_disponiveis, 30) * 0.5
         if min_dias:
             score -= met["dias_campus"] * 25.0
@@ -458,10 +472,19 @@ def otimizar_plano(
         return True
 
     def dfs(idx: int, sel: List[_OpcaoTurma], mask_usada: int, cred_atual: int, score_parcial_otimista: float) -> None:
-        nonlocal nos, truncado, pior_top
+        nonlocal nos, truncado, motivo_truncamento, pior_top
         nos += 1
-        if nos > max_nos or (nos % 256 == 0 and (time.perf_counter() - t0) * 1000.0 > max_ms):
+        if cancel_event and cancel_event.is_set():
             truncado = True
+            motivo_truncamento = "cancelado"
+            return
+        if nos > max_nos:
+            truncado = True
+            motivo_truncamento = "limite_nos"
+            return
+        if nos % 256 == 0 and (time.perf_counter() - t0) * 1000.0 > max_ms:
+            truncado = True
+            motivo_truncamento = "limite_tempo"
             return
         if len(melhores) >= cap_interna and (score_parcial_otimista + sufixo_max[idx]) <= pior_top:
             return
@@ -573,6 +596,8 @@ def otimizar_plano(
             "nos_explorados": nos,
             "tempo_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             "truncado": truncado,
+            "exata": not truncado,
+            "motivo_truncamento": motivo_truncamento,
             "total_disciplinas_plano": len(itens),
         },
     }

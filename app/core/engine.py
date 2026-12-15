@@ -63,7 +63,13 @@ from bs4 import BeautifulSoup
 from app.core.alertas import AvaliadorAlertas, texto_resumo_periodico
 from app.core.credentials import CredenciaisSigaa
 from app.core.eventos import BarramentoEventos, obter_barramento
-from app.core.protecao import STATUS_SOBRECARGA, Disjuntor, LimitadorTaxa, parse_retry_after
+from app.core.protecao import (
+    STATUS_SOBRECARGA,
+    Disjuntor,
+    LimitadorTaxa,
+    configurar_limitador_global,
+    parse_retry_after,
+)
 from app.core.regras import classificar_resposta_confirmacao, dentro_da_janela, descrever_janela, inspecionar_turma
 from app.core.relogio import descrever_offset, medir_offset_relogio
 from app.core.sigaa_session import ssl_context_compartilhado
@@ -980,9 +986,11 @@ class MotorMatricula:
         self.resumo: Optional[Dict[str, Any]] = None
         # Histórico local (Fase 3): gravado uma vez, no encerramento.
         self.cfg_historico = {"ativo": True, "dias_retencao": 180, **(historico or {})}
-        # Proteção de carga (Fase 4: 071, 073, 039).
+        # Proteção de carga (Fase 4: 071, 073, 039; v7.1: compartilhada entre módulos).
         self.cfg_protecao = {"limite_req_por_seg": 0, "logins_simultaneos": 0, "disjuntor": True, **(protecao or {})}
-        self.limitador = LimitadorTaxa(self.cfg_protecao["limite_req_por_seg"])
+        if not demo and float(self.cfg_protecao.get("limite_req_por_seg") or 0) > 0:
+            configurar_limitador_global(float(self.cfg_protecao["limite_req_por_seg"]))
+        self.limitador = LimitadorTaxa(self.cfg_protecao["limite_req_por_seg"], compartilhar_global=not demo)
         self.disjuntor = Disjuntor(ativo=bool(self.cfg_protecao["disjuntor"]), ao_mudar=self._disjuntor_mudou)
         self._sem_login: Optional[asyncio.Semaphore] = None  # criado dentro do loop, em executar()
         # Pausa (036), janela/término (035), relógio do SIGAA (038), verificação prévia (040).

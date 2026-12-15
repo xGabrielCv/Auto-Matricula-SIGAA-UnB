@@ -33,7 +33,7 @@ from bs4 import BeautifulSoup
 from app.core.departamentos import DEPARTAMENTOS_REFERENCIA, listar_departamentos, nome_do_departamento
 from app.core.horarios import humano as horario_humano
 from app.core.horarios import limpar_codigo_horario, mascara_turnos, para_mascara
-from app.core.protecao import Disjuntor, LimitadorTaxa
+from app.core.protecao import Disjuntor, LimitadorTaxa, obter_limitador_global
 from app.core.sigaa_session import SessaoPublicaSigaa
 from app.utils.paths import pasta_data
 
@@ -136,7 +136,7 @@ def caminho_banco() -> str:
 
 
 @contextmanager
-def _banco():
+def _banco(escrita: bool = True):
     caminho = caminho_banco()
     con = sqlite3.connect(caminho, timeout=10)
     con.row_factory = sqlite3.Row
@@ -144,13 +144,21 @@ def _banco():
         precisa = (not os.path.isfile(caminho)) or os.path.getsize(caminho) == 0 or _inicializados.get(caminho) != VERSAO_ESQUEMA_CATALOGO
         if precisa:
             with _lock:
-                con.execute("PRAGMA journal_mode=WAL")
+                con.execute("PRAGMA journal_mode=DELETE")
                 con.execute("PRAGMA synchronous=NORMAL")
+                con.execute("PRAGMA temp_store=MEMORY")
                 con.executescript(ESQUEMA_CATALOGO)
                 con.execute("INSERT OR IGNORE INTO meta (chave, valor) VALUES ('versao_esquema', ?)", (str(VERSAO_ESQUEMA_CATALOGO),))
                 con.commit()
                 _inicializados[caminho] = VERSAO_ESQUEMA_CATALOGO
-        with con:
+        else:
+            con.execute("PRAGMA temp_store=MEMORY")
+            if escrita:
+                con.execute("PRAGMA synchronous=NORMAL")
+        if escrita:
+            with con:
+                yield con
+        else:
             yield con
     finally:
         con.close()
@@ -359,17 +367,41 @@ def salvar_turmas(turmas: Sequence[Dict[str, Any]], substituir_departamento: Opt
     return len(linhas)
 
 
-def status_catalogo(ttl_horas: float = TTL_PADRAO_HORAS) -> Dict[str, Any]:
-    """Resumo do estado do cache do catálogo (idade, obsolescência, totais)."""
+def limpar_departamento_periodo(departamento_id: int, periodo: str) -> int:
+    """Remove registros antigos de um `(departamento_id, periodo)` quando o SIGAA
+    confirma explicitamente que não há turmas ofertadas naquele recorte."""
+    with _lock, _banco() as con:
+        cur = con.execute(
+            "DELETE FROM turmas WHERE departamento_id = ? AND periodo = ?",
+            (int(departamento_id), str(periodo).strip()),
+        )
+        con.execute("INSERT OR REPLACE INTO meta (chave, valor) VALUES ('ultima_atualizacao', ?)", (str(time.time()),))
+        return int(cur.rowcount or 0)
+
+
+def limpar_demo_catalogo() -> int:
+    """Remove apenas turmas de demonstração preservando turmas reais do SIGAA."""
+    with _lock, _banco() as con:
+        cur = con.execute("DELETE FROM turmas WHERE fonte = 'demonstracao'")
+        return int(cur.rowcount or 0)
+
+
+def _status_em_conexao(con: sqlite3.Connection, ttl_horas: float = TTL_PADRAO_HORAS) -> Dict[str, Any]:
     sems = semestres_referencia()
-    with _banco() as con:
-        total = con.execute("SELECT COUNT(*) FROM turmas").fetchone()[0]
-        disciplinas = con.execute("SELECT COUNT(DISTINCT codigo) FROM turmas").fetchone()[0]
-        deptos = con.execute("SELECT COUNT(DISTINCT departamento_id) FROM turmas WHERE departamento_id > 0").fetchone()[0]
-        periodos = [r[0] for r in con.execute("SELECT DISTINCT periodo FROM turmas ORDER BY periodo DESC")]
-        campi = [r[0] for r in con.execute("SELECT DISTINCT campus FROM turmas WHERE campus != '' ORDER BY campus")]
-        row_ts = con.execute("SELECT valor FROM meta WHERE chave = 'ultima_atualizacao'").fetchone()
-        row_fonte = con.execute("SELECT valor FROM meta WHERE chave = 'ultima_fonte'").fetchone()
+    row_agg = con.execute(
+        "SELECT COUNT(*), COUNT(DISTINCT codigo), "
+        "COUNT(DISTINCT CASE WHEN departamento_id > 0 THEN departamento_id END), "
+        "SUM(CASE WHEN fonte = 'demonstracao' THEN 1 ELSE 0 END) "
+        "FROM turmas"
+    ).fetchone()
+    total = int(row_agg[0] or 0)
+    disciplinas = int(row_agg[1] or 0)
+    deptos = int(row_agg[2] or 0)
+    qtd_demo = int(row_agg[3] or 0)
+    periodos = [r[0] for r in con.execute("SELECT DISTINCT periodo FROM turmas ORDER BY periodo DESC")]
+    campi = [r[0] for r in con.execute("SELECT DISTINCT campus FROM turmas WHERE campus != '' ORDER BY campus")]
+    row_ts = con.execute("SELECT valor FROM meta WHERE chave = 'ultima_atualizacao'").fetchone()
+    row_fonte = con.execute("SELECT valor FROM meta WHERE chave = 'ultima_fonte'").fetchone()
 
     ultima_ts = float(row_ts[0]) if row_ts and row_ts[0] else None
     idade_horas = round((time.time() - ultima_ts) / 3600.0, 2) if ultima_ts else None
@@ -380,6 +412,9 @@ def status_catalogo(ttl_horas: float = TTL_PADRAO_HORAS) -> Dict[str, Any]:
         "total_turmas": total,
         "total_disciplinas": disciplinas,
         "total_departamentos": deptos,
+        "turmas_demo": qtd_demo,
+        "contem_demo": qtd_demo > 0,
+        "apenas_demo": total > 0 and qtd_demo == total,
         "periodos": periodos,
         "campi": campi,
         "semestre_vigente": sems["vigente"],
@@ -395,6 +430,12 @@ def status_catalogo(ttl_horas: float = TTL_PADRAO_HORAS) -> Dict[str, Any]:
             "em tempo real antes de operar, atualize o catálogo ou inicie o monitoramento."
         ),
     }
+
+
+def status_catalogo(ttl_horas: float = TTL_PADRAO_HORAS) -> Dict[str, Any]:
+    """Resumo do estado do cache do catálogo (idade, obsolescência, totais)."""
+    with _banco() as con:
+        return _status_em_conexao(con, ttl_horas=ttl_horas)
 
 
 def buscar_catalogo(
@@ -489,13 +530,14 @@ def buscar_catalogo(
             f"SELECT * FROM turmas{onde} ORDER BY {col} {direcao}, codigo ASC, turma ASC LIMIT ? OFFSET ?",  # noqa: S608
             (*params, limite_n, offset_n),
         ).fetchall()
+        st = _status_em_conexao(con, ttl_horas=ttl_horas)
 
-    st = status_catalogo(ttl_horas=ttl_horas)
     itens = []
     for r in linhas:
         d = {k: r[k] for k in r.keys() if k != "busca_norm"}
         d["vagas_em_cache"] = True
         d["dados_antigos"] = st["obsoleto"]
+        d["eh_demo"] = str(d.get("fonte") or "").lower() == "demonstracao"
         itens.append(d)
 
     return {
@@ -577,6 +619,7 @@ async def atualizar_catalogo_sigaa(
                 cancelado = True
                 break
             await limitador.adquirir()
+            await obter_limitador_global().adquirir(taxa_local=limite_req_por_seg)
             try:
                 html = await sessao.consultar_turmas_departamento(dep_id, ano_n, per_n, nivel=nivel)
                 disjuntor.registrar_sucesso()
@@ -586,10 +629,13 @@ async def atualizar_catalogo_sigaa(
                     departamento_nome=nome_do_departamento(dep_id),
                     periodo_padrao=periodo_str,
                 )
+                txt_norm = normalizar_texto(html)
                 if turmas:
                     turmas_salvas += salvar_turmas(turmas, substituir_departamento=(dep_id, periodo_str))
                     atualizados += 1
-                elif "nao foram encontrados" in normalizar_texto(html):
+                elif any(m in txt_norm for m in ("NAO FORAM ENCONTRADOS", "NENHUMA TURMA", "NENHUM REGISTRO ENCONTRADO")):
+                    # Resposta válida confirmando 0 turmas: limpa registros obsoletos desse recorte!
+                    limpar_departamento_periodo(dep_id, periodo_str)
                     atualizados += 1
                 else:
                     erros.append({"departamento_id": dep_id, "erro": "Resposta inesperada sem tabela de turmas (cache anterior preservado)."})

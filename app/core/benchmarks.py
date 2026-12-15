@@ -79,6 +79,20 @@ BASELINE_V620_REFERENCIA: Dict[str, Any] = {
     },
 }
 
+BASELINE_V700_REFERENCIA: Dict[str, Any] = {
+    "id": "baseline-v7.0.0",
+    "versao": "7.0.0",
+    "perfil": "referencia_baseline",
+    "status": "concluido",
+    "nota": "Medição real capturada na v7.0.0 antes da consolidação 7.1.0 (Windows 11, Python 3.14.7, 12 CPUs).",
+    "cenarios": {
+        "inicializacao": {"import_ms": 171.66},
+        "repouso": {"ram_mb": 45.21, "cpu_pct": 0.0},
+        "processamento_html": {"amostras": 150, "media_ms": 3.436, "mediana_ms": 3.167, "p95_ms": 5.001, "p99_ms": 5.979},
+        "historico_sqlite": {"gravacao_20_ms": 65.16, "leitura_20_ms": 73.24},
+    },
+}
+
 PERFIS_BENCHMARK: Dict[str, Dict[str, Any]] = {
     "rapido": {
         "nome": "Rápido",
@@ -161,19 +175,27 @@ def caminho_banco() -> str:
 
 
 @contextmanager
-def _banco():
+def _banco(escrita: bool = True):
     caminho = caminho_banco()
     con = sqlite3.connect(caminho, timeout=10)
     con.row_factory = sqlite3.Row
     try:
         if (not os.path.isfile(caminho)) or os.path.getsize(caminho) == 0 or _inicializados.get(caminho) != VERSAO_ESQUEMA_BENCH:
             with _lock:
-                con.execute("PRAGMA journal_mode=WAL")
+                con.execute("PRAGMA journal_mode=DELETE")
                 con.execute("PRAGMA synchronous=NORMAL")
+                con.execute("PRAGMA temp_store=MEMORY")
                 con.executescript(ESQUEMA_BENCH)
                 con.commit()
                 _inicializados[caminho] = VERSAO_ESQUEMA_BENCH
-        with con:
+        else:
+            con.execute("PRAGMA temp_store=MEMORY")
+            if escrita:
+                con.execute("PRAGMA synchronous=NORMAL")
+        if escrita:
+            with con:
+                yield con
+        else:
             yield con
     finally:
         con.close()
@@ -782,7 +804,9 @@ def listar_benchmarks(limite: int = 50) -> List[Dict[str, Any]]:
 def obter_benchmark(bench_id: str) -> Optional[Dict[str, Any]]:
     if bench_id == BASELINE_V620_REFERENCIA["id"]:
         return dict(BASELINE_V620_REFERENCIA)
-    with _banco() as con:
+    if bench_id == BASELINE_V700_REFERENCIA["id"]:
+        return dict(BASELINE_V700_REFERENCIA)
+    with _banco(escrita=False) as con:
         r = con.execute("SELECT * FROM execucoes_bench WHERE id = ?", (bench_id,)).fetchone()
     if not r:
         return None

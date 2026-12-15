@@ -14,6 +14,7 @@ resposta ambígua como matrícula efetivada.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -29,10 +30,12 @@ from app.core.catalogo import semestres_referencia
 from app.core.credentials import CredenciaisSigaa
 from app.core.horarios import humano as horario_humano
 from app.core.horarios import limpar_codigo_horario, montar_grade_semanal
+from app.core.protecao import obter_limitador_global
 from app.core.sigaa_session import SessaoAutenticadaSigaa
 from app.utils.paths import pasta_data
 
 ARQUIVO_MATRICULA = "minha_matricula.json"
+ARQUIVO_MATRICULA_DEMO = "minha_matricula_demo.json"
 TTL_DESATUALIZADA_HORAS = 24.0
 
 ACAO_ATESTADO_MATRICULA = "menu_form_menu_discente_discente_menu:A]#{ portalDiscente.atestadoMatricula }"
@@ -41,8 +44,17 @@ _lock = threading.RLock()
 _RE_CODIGO = re.compile(r"\b([A-Z]{2,6}\d{3,6})\b")
 
 
-def _caminho_arquivo() -> str:
-    return os.path.join(pasta_data(), ARQUIVO_MATRICULA)
+def hash_conta(usuario: str) -> str:
+    """Identificador anônimo (SHA-256 truncado) da matrícula autenticada para
+    evitar reutilização de snapshots ou operações entre contas diferentes."""
+    norm = re.sub(r"\s+", "", str(usuario or "")).strip().lower()
+    if not norm:
+        return ""
+    return hashlib.sha256(f"sniper-conta:{norm}".encode("utf-8")).hexdigest()[:16]
+
+
+def _caminho_arquivo(demo: bool = False) -> str:
+    return os.path.join(pasta_data(), ARQUIVO_MATRICULA_DEMO if demo else ARQUIVO_MATRICULA)
 
 
 def parse_atestado_matricula(html: str, periodo_padrao: str = "") -> List[Dict[str, Any]]:
@@ -157,12 +169,12 @@ def parse_turmas_portal(html: str, periodo_padrao: str = "") -> List[Dict[str, A
     return itens
 
 
-def carregar_snapshot(ttl_horas: float = TTL_DESATUALIZADA_HORAS) -> Dict[str, Any]:
-    """Lê o último snapshot persistido em `data/minha_matricula.json`."""
-    caminho = _caminho_arquivo()
-    sems = semestres_referencia()
-    vazio = {
+def _snapshot_vazio(sems: Dict[str, Any], conta_diferente: bool = False) -> Dict[str, Any]:
+    return {
         "sincronizada": False,
+        "simulada": False,
+        "conta_hash": "",
+        "conta_diferente": conta_diferente,
         "periodo": sems["vigente"],
         "sincronizado_em": None,
         "sincronizado_ts": None,
@@ -174,24 +186,75 @@ def carregar_snapshot(ttl_horas: float = TTL_DESATUALIZADA_HORAS) -> Dict[str, A
         "carga_horaria_total": 0,
         "creditos_total": 0,
     }
+
+
+def _ler_arquivo_snapshot(caminho: str) -> Optional[Dict[str, Any]]:
     if not os.path.isfile(caminho):
-        return vazio
+        return None
     try:
         with open(caminho, "r", encoding="utf-8") as f:
             dados = json.load(f)
-        if not isinstance(dados, dict):
-            return vazio
+        return dados if isinstance(dados, dict) else None
     except (OSError, json.JSONDecodeError):
-        return vazio
+        return None
+
+
+def carregar_snapshot(
+    ttl_horas: float = TTL_DESATUALIZADA_HORAS,
+    apenas_real: bool = False,
+    modo_demo: bool = False,
+    conta_hash_esperada: str = "",
+) -> Dict[str, Any]:
+    """Lê o último snapshot persistido.
+
+    Regras de isolamento (v7.1):
+      - Dados de demonstração ficam em `minha_matricula_demo.json` e NUNCA
+        sobrescrevem `minha_matricula.json` (real).
+      - Com `apenas_real=True`, ignora totalmente qualquer snapshot demo.
+      - Se `conta_hash_esperada` for informada e diferir da conta gravada no
+        snapshot real, devolve snapshot vazio com `conta_diferente=True` para
+        impedir reuso de dados de outro estudante.
+    """
+    sems = semestres_referencia()
+    dados: Optional[Dict[str, Any]] = None
+    eh_demo = False
+
+    if modo_demo and not apenas_real:
+        dados = _ler_arquivo_snapshot(_caminho_arquivo(demo=True))
+        eh_demo = dados is not None
+    else:
+        dados = _ler_arquivo_snapshot(_caminho_arquivo(demo=False))
+        if dados is not None and str(dados.get("fonte") or "") == "demonstracao":
+            eh_demo = True
+            if apenas_real:
+                dados = None
+        if dados is None and not apenas_real:
+            dados_demo = _ler_arquivo_snapshot(_caminho_arquivo(demo=True))
+            if dados_demo is not None:
+                dados = dados_demo
+                eh_demo = True
+
+    if dados is None:
+        return _snapshot_vazio(sems)
+
+    conta_salva = str(dados.get("conta_hash") or "")
+    if (not eh_demo) and conta_hash_esperada and conta_salva and conta_salva != conta_hash_esperada:
+        return _snapshot_vazio(sems, conta_diferente=True)
 
     ts = dados.get("sincronizado_ts")
     idade_h = round((time.time() - float(ts)) / 3600.0, 2) if ts else None
     desat = (ts is None) or (idade_h is not None and idade_h > float(ttl_horas))
-    discs = list(dados.get("disciplinas") or [])
+    discs = [dict(d) for d in (dados.get("disciplinas") or [])]
     for d in discs:
-        d["status"] = "desatualizada" if desat else "confirmada"
+        if eh_demo:
+            d["status"] = "simulada"
+        else:
+            d["status"] = "desatualizada" if desat else "confirmada"
     return {
         "sincronizada": bool(ts),
+        "simulada": eh_demo,
+        "conta_hash": conta_salva,
+        "conta_diferente": False,
         "periodo": dados.get("periodo") or sems["vigente"],
         "sincronizado_em": dados.get("sincronizado_em"),
         "sincronizado_ts": ts,
@@ -210,25 +273,32 @@ def salvar_snapshot(
     periodo: str,
     fonte: str = "sigaa",
     cumpridas: Optional[Sequence[str]] = None,
+    conta_hash: str = "",
 ) -> Dict[str, Any]:
-    """Persiste snapshot validado com backup automático do anterior."""
+    """Persiste snapshot validado com backup automático do anterior.
+    Snapshots com `fonte='demonstracao'` são gravados em arquivo isolado e
+    NUNCA sobrescrevem a matrícula real."""
     if not disciplinas:
         raise ValueError("Leitura vazia: o snapshot anterior foi preservado por segurança.")
-    caminho = _caminho_arquivo()
+    eh_demo = str(fonte or "").strip().lower() == "demonstracao"
+    caminho = _caminho_arquivo(demo=eh_demo)
     agora = time.time()
-    anterior = carregar_snapshot()
+    anterior = carregar_snapshot(apenas_real=not eh_demo, modo_demo=eh_demo)
     lista_cumpridas = (
         sorted({str(c).strip().upper() for c in cumpridas if str(c).strip()})
         if cumpridas is not None
         else anterior.get("cumpridas", [])
     )
 
+    status_item = "simulada" if eh_demo else "confirmada"
     payload = {
         "periodo": periodo or semestres_referencia()["vigente"],
         "sincronizado_ts": agora,
         "sincronizado_em": datetime.fromtimestamp(agora).strftime("%d/%m/%Y %H:%M:%S"),
         "fonte": fonte,
-        "disciplinas": [dict(d, status="confirmada") for d in disciplinas],
+        "simulada": eh_demo,
+        "conta_hash": "" if eh_demo else str(conta_hash or anterior.get("conta_hash") or ""),
+        "disciplinas": [dict(d, status=status_item) for d in disciplinas],
         "cumpridas": lista_cumpridas,
     }
     with _lock:
@@ -244,19 +314,21 @@ def salvar_snapshot(
 
     from app.core import auditoria
     auditoria.registrar("minha_matricula_sincronizada", detalhe=f"{len(disciplinas)} disciplina(s) ({fonte})")
-    return carregar_snapshot()
+    return carregar_snapshot(apenas_real=not eh_demo, modo_demo=eh_demo)
 
 
-def salvar_cumpridas(codigos: Sequence[str]) -> Dict[str, Any]:
+def salvar_cumpridas(codigos: Sequence[str], modo_demo: bool = False) -> Dict[str, Any]:
     """Atualiza lista local de disciplinas já cumpridas (para validação de pré-requisitos)."""
-    caminho = _caminho_arquivo()
-    snap = carregar_snapshot()
+    caminho = _caminho_arquivo(demo=modo_demo)
+    snap = carregar_snapshot(apenas_real=not modo_demo, modo_demo=modo_demo)
     novas = sorted({str(c).strip().upper() for c in codigos if re.fullmatch(r"[A-Z]{2,6}\d{3,6}", str(c).strip().upper())})
     payload = {
         "periodo": snap["periodo"],
         "sincronizado_ts": snap["sincronizado_ts"],
         "sincronizado_em": snap["sincronizado_em"],
         "fonte": snap["fonte"],
+        "simulada": bool(modo_demo),
+        "conta_hash": snap.get("conta_hash", ""),
         "disciplinas": snap["disciplinas"],
         "cumpridas": novas,
     }
@@ -265,7 +337,18 @@ def salvar_cumpridas(codigos: Sequence[str]) -> Dict[str, Any]:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)
         os.replace(tmp, caminho)
-    return carregar_snapshot()
+    return carregar_snapshot(apenas_real=not modo_demo, modo_demo=modo_demo)
+
+
+def limpar_demo() -> None:
+    """Remove o snapshot temporário de demonstração sem tocar na matrícula real."""
+    caminho = _caminho_arquivo(demo=True)
+    with _lock:
+        for arq in (caminho, caminho + ".bak"):
+            try:
+                os.remove(arq)
+            except FileNotFoundError:
+                pass
 
 
 async def sincronizar_com_sigaa(
@@ -274,6 +357,7 @@ async def sincronizar_com_sigaa(
     opcoes_cliente: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Sincroniza matrículas reais do estudante diretamente via HTTPX (sem navegador)."""
+    await obter_limitador_global().adquirir()
     async with SessaoAutenticadaSigaa(credenciais, urls=urls, opcoes_cliente=opcoes_cliente) as sessao:
         ok, msg = await sessao.login()
         if not ok:
@@ -284,6 +368,7 @@ async def sincronizar_com_sigaa(
         fonte = "sigaa_atestado"
 
         try:
+            await obter_limitador_global().adquirir()
             resp = await sessao.acionar_menu_discente(ACAO_ATESTADO_MATRICULA)
             disciplinas = parse_atestado_matricula(resp.text, periodo_padrao=periodo)
         except Exception:
@@ -299,12 +384,18 @@ async def sincronizar_com_sigaa(
                 "Os dados anteriores foram preservados."
             )
 
-        snap = salvar_snapshot(disciplinas, periodo=disciplinas[0].get("periodo") or periodo, fonte=fonte)
+        snap = salvar_snapshot(
+            disciplinas,
+            periodo=disciplinas[0].get("periodo") or periodo,
+            fonte=fonte,
+            conta_hash=hash_conta(credenciais.usuario),
+        )
         return {"ok": True, "snapshot": snap, "quantidade": len(disciplinas), "fonte": fonte}
 
 
 def sincronizar_demo(periodo: Optional[str] = None) -> Dict[str, Any]:
-    """Carrega matrícula fictícia para demonstração/testes (claramente marcada como `demonstracao`)."""
+    """Carrega matrícula fictícia para demonstração/testes em arquivo isolado
+    (`minha_matricula_demo.json`), sem sobrescrever a matrícula real."""
     per = periodo or semestres_referencia()["vigente"]
     demo_discs = [
         {
@@ -312,21 +403,21 @@ def sincronizar_demo(periodo: Optional[str] = None) -> Dict[str, Any]:
             "professor": "EDUARDO ALCHIERI", "horario": "24M12",
             "horario_humano": horario_humano("24M12"), "local": "ICC Sul - Sala B1",
             "carga_horaria": 60, "creditos": 4, "periodo": per,
-            "status_sigaa": "MATRICULADO (DEMO)", "status": "confirmada",
+            "status_sigaa": "MATRICULADO (DEMO)", "status": "simulada",
         },
         {
             "codigo": "MAT0031", "nome": "INTRODUÇÃO À ÁLGEBRA LINEAR", "turma": "01",
             "professor": "LUCAS MENDES", "horario": "35M12",
             "horario_humano": horario_humano("35M12"), "local": "BSA Sul - Sala 104",
             "carga_horaria": 60, "creditos": 4, "periodo": per,
-            "status_sigaa": "MATRICULADO (DEMO)", "status": "confirmada",
+            "status_sigaa": "MATRICULADO (DEMO)", "status": "simulada",
         },
         {
             "codigo": "FGA0158", "nome": "ORIENTAÇÃO POR OBJETOS", "turma": "01",
             "professor": "ANDRE LUIZ PERON", "horario": "24T23",
             "horario_humano": horario_humano("24T23"), "local": "UAC S1",
             "carga_horaria": 60, "creditos": 4, "periodo": per,
-            "status_sigaa": "MATRICULADO (DEMO)", "status": "confirmada",
+            "status_sigaa": "MATRICULADO (DEMO)", "status": "simulada",
         },
     ]
     snap = salvar_snapshot(
@@ -335,7 +426,7 @@ def sincronizar_demo(periodo: Optional[str] = None) -> Dict[str, Any]:
         fonte="demonstracao",
         cumpridas=["CIC0004", "MAT0025"],
     )
-    return {"ok": True, "snapshot": snap, "quantidade": len(demo_discs), "fonte": "demonstracao"}
+    return {"ok": True, "snapshot": snap, "quantidade": len(demo_discs), "fonte": "demonstracao", "simulada": True}
 
 
 def visao_consolidada(
@@ -343,10 +434,12 @@ def visao_consolidada(
     disciplinas_planejadas: Sequence[Dict[str, Any]] = (),
     operacoes_academicas: Sequence[Dict[str, Any]] = (),
     ttl_horas: float = TTL_DESATUALIZADA_HORAS,
+    modo_demo: bool = False,
+    conta_hash_esperada: str = "",
 ) -> Dict[str, Any]:
     """Consolida matrícula confirmada, monitoradas, planejadas e operações com
     clara distinção de status + grade semanal + conflitos."""
-    snap = carregar_snapshot(ttl_horas=ttl_horas)
+    snap = carregar_snapshot(ttl_horas=ttl_horas, modo_demo=modo_demo, conta_hash_esperada=conta_hash_esperada)
     itens_grade: List[Dict[str, Any]] = []
 
     for d in snap["disciplinas"]:
@@ -395,8 +488,12 @@ def visao_consolidada(
         if p.get("horario"):
             itens_grade.append(item_p)
 
-    pendentes = [op for op in operacoes_academicas if op.get("estado") in ("rascunho", "aguardando_confirmacao", "em_execucao")]
-    incertas = [op for op in operacoes_academicas if op.get("estado") == "incerta"]
+    pendentes = [op for op in operacoes_academicas if op.get("estado") in (
+        "rascunho", "planejada", "aguardando_disponibilidade", "aguardando_validacao",
+        "aguardando_confirmacao", "retirada_autorizada", "retirada_em_andamento",
+        "retirada_confirmada", "destino_pendente", "destino_em_andamento", "em_execucao",
+    )]
+    incertas = [op for op in operacoes_academicas if op.get("estado") in ("incerta", "conferencia_manual", "parcialmente_concluida")]
 
     grade = montar_grade_semanal(itens_grade)
     grade_confirmada = montar_grade_semanal(snap["disciplinas"])
@@ -414,8 +511,9 @@ def visao_consolidada(
             "confirmada": "Matrícula real confirmada no SIGAA",
             "planejada": "Disciplina planejada (ainda não matriculada)",
             "monitorada": "Disciplina monitorada pelo SIGAA Sniper",
-            "pendente": "Solicitação acadêmica pendente",
+            "pendente": "Solicitação acadêmica pendente ou em andamento",
             "desatualizada": "Informação do SIGAA desatualizada — sincronize novamente",
-            "incerta": "Resultado incerto — confira no SIGAA antes de repetir",
+            "incerta": "Resultado incerto ou parcial — confira no SIGAA antes de repetir",
+            "simulada": "Dados de demonstração (fictícios — nunca autorizam operação real)",
         },
     }

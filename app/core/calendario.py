@@ -21,7 +21,7 @@ import re
 import threading
 import time
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 
@@ -153,6 +153,67 @@ def carregar_calendario() -> Dict[str, Any]:
         "mudancas_nao_lidas": list(salvo.get("mudancas_nao_lidas") or []),
         "periodos": periodos,
     }
+
+
+MESES_PT = [
+    "", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+]
+
+
+def _formatar_hora_br(dt: datetime) -> str:
+    if dt.minute == 0:
+        return f"{dt.hour}h"
+    return f"{dt.hour:02d}h{dt.minute:02d}"
+
+
+def formatar_data_br(valor: Optional[str], incluir_hora: bool = True) -> str:
+    """Formata data ISO em português brasileiro legível (`15/03/2027` ou `15/03/2027 às 10h`).
+    Nunca inventa horário quando a string original contém apenas data (`YYYY-MM-DD`)."""
+    if not valor:
+        return "—"
+    bruto = str(valor).strip()
+    tem_hora = ("T" in bruto or " " in bruto) and (":" in bruto)
+    dt = _parse_iso(bruto)
+    if not dt:
+        return bruto
+    data_txt = dt.strftime("%d/%m/%Y")
+    if not incluir_hora or not tem_hora:
+        return data_txt
+    if dt.hour == 0 and dt.minute == 0:
+        return data_txt
+    return f"{data_txt} às {_formatar_hora_br(dt)}"
+
+
+def formatar_intervalo_br(inicio: Optional[str], fim: Optional[str]) -> str:
+    """Formata intervalo acadêmico em português natural:
+      - Mesmo dia sem horário: `06/03/2026`
+      - Mesmo dia com horário: `06/03/2026, 18h — 23h59`
+      - Mesmo mês/ano: `15/03, 10h — 19/03/2027, 23h59` (ou `15 a 19 de março de 2027`)
+      - Meses diferentes: `15/03/2027 — 10/07/2027`
+    """
+    dt_i, dt_f = _parse_iso(inicio), _parse_iso(fim)
+    if not dt_i or not dt_f:
+        return f"{formatar_data_br(inicio)} — {formatar_data_br(fim)}"
+    tem_h_i = ("T" in str(inicio) or ":" in str(inicio)) and not (dt_i.hour == 0 and dt_i.minute == 0)
+    tem_h_f = ("T" in str(fim) or ":" in str(fim)) and not (dt_f.hour == 23 and dt_f.minute == 59 and not tem_h_i)
+
+    if dt_i.date() == dt_f.date():
+        if tem_h_i:
+            return f"{dt_i.strftime('%d/%m/%Y')}, {_formatar_hora_br(dt_i)} — {_formatar_hora_br(dt_f)}"
+        return dt_i.strftime("%d/%m/%Y")
+
+    if dt_i.year == dt_f.year and dt_i.month == dt_f.month and not tem_h_i:
+        return f"{dt_i.day} a {dt_f.day} de {MESES_PT[dt_i.month]} de {dt_i.year}"
+
+    if dt_i.year == dt_f.year:
+        p1 = f"{dt_i.strftime('%d/%m')}, {_formatar_hora_br(dt_i)}" if tem_h_i else dt_i.strftime("%d/%m")
+        p2 = f"{dt_f.strftime('%d/%m/%Y')}, {_formatar_hora_br(dt_f)}" if tem_h_f else dt_f.strftime("%d/%m/%Y")
+        return f"{p1} — {p2}"
+
+    p1 = formatar_data_br(inicio, incluir_hora=tem_h_i)
+    p2 = formatar_data_br(fim, incluir_hora=tem_h_f)
+    return f"{p1} — {p2}"
 
 
 def _parse_iso(valor: Optional[str]) -> Optional[datetime]:
@@ -325,7 +386,7 @@ def verificar_janela_operacao(tipo_janela: str, periodo: Optional[str] = None, a
     if not conferido:
         aviso = "Datas ainda não revisadas manualmente — confirme no calendário oficial da SAA e no SIGAA."
     elif not aberta:
-        aviso = f"Fora da janela cadastrada ({j['inicio']} até {j['fim']})."
+        aviso = f"Fora da janela cadastrada ({formatar_intervalo_br(j.get('inicio'), j.get('fim'))})."
     return {
         "periodo": per,
         "tipo": tipo_janela,
@@ -333,10 +394,19 @@ def verificar_janela_operacao(tipo_janela: str, periodo: Optional[str] = None, a
         "encontrada": True,
         "inicio": j.get("inicio"),
         "fim": j.get("fim"),
+        "intervalo_br": formatar_intervalo_br(j.get("inicio"), j.get("fim")),
         "aberta": aberta,
         "conferido": conferido,
         "aviso": aviso,
     }
+
+
+def _comparar_periodo(per: str) -> Tuple[int, int]:
+    try:
+        a, s = str(per).split(".", 1)
+        return int(a), int(s)
+    except ValueError:
+        return (0, 0)
 
 
 def resumo_calendario(agora: Optional[datetime] = None) -> Dict[str, Any]:
@@ -345,25 +415,67 @@ def resumo_calendario(agora: Optional[datetime] = None) -> Dict[str, Any]:
     estado = carregar_calendario()
     ativas: List[Dict[str, Any]] = []
     proximas: List[Dict[str, Any]] = []
+    chave_vig = _comparar_periodo(sems["vigente"])
 
+    periodos_enriquecidos: Dict[str, Any] = {}
     for per, per_obj in sorted(estado["periodos"].items()):
+        janelas_fmt = []
+        conferido = bool(per_obj.get("conferido"))
+        fonte_txt = str(per_obj.get("fonte") or URL_SAA_CALENDARIO)
+        if conferido:
+            procedencia = "revisao_manual"
+            procedencia_rotulo = "Confirmado manualmente"
+        elif "saa.unb.br" in fonte_txt.lower():
+            procedencia = "parcial_saa"
+            procedencia_rotulo = "Detectado na SAA (não conferido)"
+        else:
+            procedencia = "referencia_embutida"
+            procedencia_rotulo = "Referência local (não conferida)"
+
         for j in per_obj.get("janelas") or []:
             dt_i, dt_f = _parse_iso(j.get("inicio")), _parse_iso(j.get("fim"))
             if not dt_i or not dt_f:
                 continue
+            if dt_i <= dt_agora <= dt_f:
+                situacao = "em_andamento"
+                dias_rest = max(0, (dt_f.date() - dt_agora.date()).days)
+            elif dt_i > dt_agora:
+                situacao = "futuro"
+                dias_rest = max(0, (dt_i.date() - dt_agora.date()).days)
+            else:
+                situacao = "encerrado"
+                dias_rest = 0
+
             item = {
                 "periodo": per,
                 "tipo": j["tipo"],
                 "rotulo": ROTULOS_JANELAS.get(j["tipo"], j["tipo"]),
                 "inicio": j["inicio"],
                 "fim": j["fim"],
-                "conferido": bool(per_obj.get("conferido")),
+                "inicio_br": formatar_data_br(j["inicio"]),
+                "fim_br": formatar_data_br(j["fim"]),
+                "intervalo_br": formatar_intervalo_br(j["inicio"], j["fim"]),
+                "situacao": situacao,
+                "dias_restantes": dias_rest,
+                "conferido": conferido,
+                "procedencia": procedencia,
+                "procedencia_rotulo": procedencia_rotulo,
             }
-            if dt_i <= dt_agora <= dt_f:
+            janelas_fmt.append(item)
+            if situacao == "em_andamento":
                 ativas.append(item)
-            elif dt_i > dt_agora:
-                dias_faltam = max(0, (dt_i.date() - dt_agora.date()).days)
-                proximas.append({**item, "dias_restantes": dias_faltam})
+            elif situacao == "futuro":
+                proximas.append(item)
+
+        periodos_enriquecidos[per] = {
+            **per_obj,
+            "procedencia": procedencia,
+            "procedencia_rotulo": procedencia_rotulo,
+            "semestre_passado": _comparar_periodo(per) < chave_vig,
+            "eh_vigente": per == sems["vigente"],
+            "eh_proximo": per == sems["proximo"],
+            "janelas": janelas_fmt,
+        }
 
     proximas.sort(key=lambda x: x["inicio"])
     return {
@@ -371,11 +483,12 @@ def resumo_calendario(agora: Optional[datetime] = None) -> Dict[str, Any]:
         "proximo_semestre": sems["proximo"],
         "ultima_consulta_saa": estado.get("ultima_consulta_saa"),
         "fonte_oficial": URL_SAA_CALENDARIO,
+        "fuso": "Horário de Brasília (BRT, UTC-3)",
         "pdfs_detectados": list((estado.get("pdfs_detectados") or {}).values()),
         "mudancas_nao_lidas": estado.get("mudancas_nao_lidas") or [],
         "janelas_ativas": ativas,
         "proximas_janelas": proximas[:8],
-        "periodos": estado["periodos"],
+        "periodos": periodos_enriquecidos,
         "rotulos": dict(ROTULOS_JANELAS),
     }
 
@@ -388,7 +501,7 @@ def exportar_ics(periodo: Optional[str] = None) -> str:
     linhas = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//SIGAA Sniper//Calendario Academico UnB 7.0//PT-BR",
+        "PRODID:-//SIGAA Sniper//Calendario Academico UnB 7.1//PT-BR",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
     ]

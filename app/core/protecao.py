@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+import threading
 import time
 from typing import Callable, Optional
 
@@ -54,8 +55,9 @@ class LimitadorTaxa:
     """Token bucket: no máximo `por_segundo` aquisições por segundo, com
     pequena rajada de até 1 segundo de tokens. `por_segundo <= 0` desliga."""
 
-    def __init__(self, por_segundo: float):
+    def __init__(self, por_segundo: float, compartilhar_global: bool = False):
         self.por_segundo = float(por_segundo or 0)
+        self.compartilhar_global = bool(compartilhar_global)
         self._tokens = max(1.0, self.por_segundo)
         self._ultimo = time.monotonic()
         self._lock: Optional[asyncio.Lock] = None
@@ -73,6 +75,12 @@ class LimitadorTaxa:
     async def adquirir(self) -> None:
         if not self.ativo:
             return
+        if self.compartilhar_global:
+            antes = _limitador_global.esperas
+            await _limitador_global.adquirir(taxa_local=self.por_segundo)
+            if _limitador_global.esperas > antes:
+                self.esperas += 1
+            return
         if self._lock is None:
             self._lock = asyncio.Lock()
         async with self._lock:
@@ -82,6 +90,82 @@ class LimitadorTaxa:
                 await asyncio.sleep((1 - self._tokens) / self.por_segundo)
                 self._repor()
             self._tokens -= 1
+
+
+class LimitadorTaxaGlobal:
+    """Token bucket thread-safe compartilhado entre todos os módulos (motor,
+    catálogo, Minha Matrícula e operações acadêmicas), mesmo em threads ou
+    event loops distintos. Garante que a soma de atividades simultâneas nunca
+    ultrapasse o limite global de requisições por segundo ao SIGAA."""
+
+    def __init__(self, por_segundo: float = 0.0):
+        self._lock = threading.Lock()
+        self.por_segundo = max(0.0, float(por_segundo or 0.0))
+        self._tokens = max(1.0, self.por_segundo) if self.por_segundo > 0 else 1.0
+        self._ultimo = time.monotonic()
+        self.esperas = 0
+        self.aquisicoes = 0
+
+    @property
+    def ativo(self) -> bool:
+        return self.por_segundo > 0
+
+    def configurar(self, por_segundo: float) -> None:
+        with self._lock:
+            self.por_segundo = max(0.0, float(por_segundo or 0.0))
+            self._tokens = min(self._tokens, max(1.0, self.por_segundo)) if self.por_segundo > 0 else 1.0
+            self._ultimo = time.monotonic()
+
+    def _reservar_espera(self, taxa_local: Optional[float] = None) -> float:
+        with self._lock:
+            taxa_efetiva = self.por_segundo
+            if taxa_local and taxa_local > 0:
+                taxa_efetiva = min(taxa_efetiva, float(taxa_local)) if taxa_efetiva > 0 else float(taxa_local)
+            if taxa_efetiva <= 0:
+                self.aquisicoes += 1
+                return 0.0
+            agora = time.monotonic()
+            cap = max(1.0, taxa_efetiva)
+            self._tokens = min(cap, self._tokens + (agora - self._ultimo) * taxa_efetiva)
+            self._ultimo = agora
+            espera = 0.0
+            if self._tokens < 1.0:
+                espera = (1.0 - self._tokens) / taxa_efetiva
+                self.esperas += 1
+            self._tokens -= 1.0
+            self.aquisicoes += 1
+            return max(0.0, espera)
+
+    async def adquirir(self, taxa_local: Optional[float] = None) -> None:
+        espera = self._reservar_espera(taxa_local=taxa_local)
+        if espera > 0:
+            await asyncio.sleep(espera)
+
+    def adquirir_sync(self, taxa_local: Optional[float] = None) -> None:
+        espera = self._reservar_espera(taxa_local=taxa_local)
+        if espera > 0:
+            time.sleep(espera)
+
+    def estatisticas(self) -> dict:
+        with self._lock:
+            return {
+                "por_segundo": self.por_segundo,
+                "ativo": self.por_segundo > 0,
+                "aquisicoes": self.aquisicoes,
+                "esperas": self.esperas,
+            }
+
+
+_limitador_global = LimitadorTaxaGlobal(0.0)
+
+
+def obter_limitador_global() -> LimitadorTaxaGlobal:
+    return _limitador_global
+
+
+def configurar_limitador_global(por_segundo: float) -> LimitadorTaxaGlobal:
+    _limitador_global.configurar(por_segundo)
+    return _limitador_global
 
 
 class Disjuntor:
