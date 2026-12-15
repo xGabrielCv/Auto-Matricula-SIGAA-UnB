@@ -334,53 +334,53 @@ Ao relatar um problema, inclua a versão, o modo usado (Web, GUI ou terminal), a
 
 ---
 
+
 # 👥 Autoria, Referências e Créditos
 
 ## Desenvolvedor do SIGAA Sniper
 
 <table>
   <tr>
-    <td colspan="3" width="1200" align="center">
+    <td width="1200" align="center">
+      <br>
       <a href="https://github.com/xGabrielCv">
-        <img src="https://github.com/xGabrielCv.png?size=96" width="84" height="84" alt="Avatar de @xGabrielCv">
-        <br>
+        <img src="https://github.com/xGabrielCv.png?size=128" width="100" height="100" alt="@xGabrielCv">
+      </a>
+      <br><br>
+      <a href="https://github.com/xGabrielCv">
         <strong>@xGabrielCv</strong>
       </a>
-    </td>
-  </tr>
-  <tr>
-    <td width="400" align="center">
-      <a href="https://github.com/xGabrielCv/Auto-Matricula-SIGAA-UnB"><strong>Auto-Matricula-SIGAA-UnB</strong></a>
-    </td>
-    <td width="400" align="center">
-      <a href="https://github.com/xGabrielCv/2026-2-Followw"><strong>2026-2-Followw</strong></a>
-    </td>
-    <td width="400" align="center">
-      <a href="https://github.com/xGabrielCv/VagasUnB-Extraordinaria"><strong>VagasUnB-Extraordinaria</strong></a>
+      <br><br>
+      <a href="https://github.com/xGabrielCv/Auto-Matricula-SIGAA-UnB">Auto-Matricula-SIGAA-UnB</a>
+      &nbsp;·&nbsp;
+      <a href="https://github.com/xGabrielCv/2026-2-Followw">2026-2-Followw</a>
+      &nbsp;·&nbsp;
+      <a href="https://github.com/xGabrielCv/VagasUnB-Extraordinaria">VagasUnB-Extraordinaria</a>
+      <br><br>
     </td>
   </tr>
 </table>
 
+
+
 ## Projetos, referências e agradecimentos
 
-O SIGAA Sniper é um projeto independente desenvolvido por [@xGabrielCv](https://github.com/xGabrielCv), com o objetivo de oferecer uma solução completa, eficiente, segura e acessível para o monitoramento, planejamento, gerenciamento e automação de matrículas acadêmicas no SIGAA.
+> O **SIGAA Sniper** é um projeto independente desenvolvido por [@xGabrielCv](https://github.com/xGabrielCv), com o objetivo de oferecer uma solução completa, eficiente, segura e acessível para o monitoramento, planejamento, gerenciamento e automação de matrículas acadêmicas no SIGAA.
+>
+> Ao longo de sua evolução, foram pesquisados, estudados e analisados diversos projetos públicos relacionados ao SIGAA, à matrícula extraordinária, ao monitoramento de vagas e ao planejamento acadêmico, especialmente aqueles desenvolvidos pela comunidade de estudantes da Universidade de Brasília e de outras instituições de ensino.
+>
+> Esses projetos serviram como **fontes de conhecimento, inspiração, referências técnicas e análise comparativa**, permitindo identificar diferentes abordagens arquiteturais, algoritmos, estratégias de automação, técnicas de otimização, funcionalidades e soluções para problemas semelhantes.
+>
+> O SIGAA Sniper consolida e aprimora esses aprendizados dentro de uma **arquitetura própria**, com implementações desenvolvidas especificamente para suas necessidades, preservando seus princípios de eficiência, segurança, privacidade, estabilidade e facilidade de utilização.
+>
+> Os autores e projetos apresentados nesta seção são reconhecidos pelas ideias, soluções e conhecimentos disponibilizados publicamente. Sua inclusão **não implica participação direta no desenvolvimento do SIGAA Sniper, vínculo formal, parceria ou responsabilidade pelo funcionamento desta aplicação**.
+>
+> As referências foram utilizadas para estudo, consulta, inspiração e comparação técnica, respeitando a autoria e as licenças aplicáveis. Nenhum código de projetos externos sem autorização ou licença compatível foi incorporado, e os repositórios consultados não foram modificados durante esse processo.
+>
+> **Agradecemos a todos os desenvolvedores que compartilham publicamente seus projetos e conhecimentos**, contribuindo para a evolução das ferramentas acadêmicas e para o fortalecimento da comunidade de desenvolvimento de software.
+>
+> Informações adicionais sobre as referências, licenças, forks e análises realizadas estão disponíveis em [`docs/CREDITOS.md`](docs/CREDITOS.md) e [`docs/COMPARATIVO_PROJETOS.md`](docs/COMPARATIVO_PROJETOS.md).
 
-Ao longo de sua evolução, foram pesquisados, estudados e analisados diversos projetos públicos relacionados ao SIGAA, à matrícula extraordinária, ao monitoramento de vagas e ao planejamento acadêmico, especialmente aqueles desenvolvidos pela comunidade de estudantes da Universidade de Brasília e de outras instituições de ensino.
-
-Esses projetos contribuíram como fontes de conhecimento, inspiração, referências técnicas e análise comparativa, permitindo identificar diferentes abordagens arquiteturais, algoritmos, estratégias de automação, técnicas de otimização, funcionalidades e soluções para problemas semelhantes.
-
-O SIGAA Sniper consolida e aprimora esses aprendizados dentro de uma arquitetura própria, com implementações desenvolvidas especificamente para suas necessidades, preservando seus princípios de eficiência, segurança, privacidade, estabilidade e facilidade de utilização.
-
-Os autores e projetos apresentados nesta seção são reconhecidos pelas ideias, soluções e conhecimentos disponibilizados publicamente. Sua inclusão não implica participação direta no desenvolvimento do SIGAA Sniper, vínculo formal, parceria ou responsabilidade pelo funcionamento desta aplicação.
-
-As referências foram utilizadas para estudo, consulta, inspiração e comparação técnica, respeitando a autoria e as licenças aplicáveis. Nenhum código de projetos externos sem autorização ou licença compatível foi incorporado.
-
-Agradecemos a todos os desenvolvedores que compartilham publicamente seus projetos e conhecimentos, contribuindo para a evolução das ferramentas acadêmicas e para o fortalecimento da comunidade de desenvolvimento de software.
-
-Informações adicionais sobre as referências, licenças, forks e análises realizadas estão disponíveis em:
-
-- [Créditos e referências](docs/CREDITOS.md)
-- [Comparativo de projetos](docs/COMPARATIVO_PROJETOS.md)
 
 **Referências originais do ecossistema UnB MDS (base do Followw):**
 
