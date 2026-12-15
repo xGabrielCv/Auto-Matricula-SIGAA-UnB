@@ -53,3 +53,9 @@ sem login   MRV + B&B)    Conflitos)        Transacional) Token Bucket) SIGAA Si
 | Central de Benchmarks & Monitoramento de Recursos | **Estável (Simulado)** | 100% contra SIGAA simulado local; medições de processo/sistema reais via API Win32. |
 | Troca de turma e Retirada de disciplina | **Avançada / Ação Irreversível** | DRY RUN padrão + confirmação explícita obrigatória + limiar `incerta`. Recomenda-se validar primeiro em DRY RUN. |
 | Trancamento de disciplina | **Experimental (Desabilitado por padrão)** | Fluxo ainda não validado no SIGAA real da UnB; permanece fail-closed e bloqueado até ativação consciente. |
+
+---
+
+## 4. Diretriz Permanente de Organização do Repositório
+
+> **A raiz do SIGAA Sniper deve permanecer minimalista.** Novos arquivos técnicos, scripts, documentação, ferramentas de desenvolvimento, testes e configurações de build devem ser organizados em seus respectivos diretórios (`app/`, `docs/`, `tools/`, `tests/`). Apenas arquivos essenciais ao usuário final ou exigidos por ferramentas e convenções do projeto devem permanecer na raiz (`README.md`, `.gitignore`, `SIGAA-Sniper.exe`, `SIGAA-Sniper.zip`, `run.bat`, `main.py`, `requirements.txt`).

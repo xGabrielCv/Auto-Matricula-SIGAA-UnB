@@ -40,17 +40,17 @@ if errorlevel 1 (
 )
 
 echo.
-echo Gerando version_info.txt a partir de app\versao.py ...
+echo Gerando tools\version_info.txt a partir de app\versao.py ...
 ".buildenv\Scripts\python.exe" tools\gerar_version_info.py
 if errorlevel 1 (
-    echo [ERRO] Falha ao gerar version_info.txt.
+    echo [ERRO] Falha ao gerar tools\version_info.txt.
     pause
     exit /b 1
 )
 
 echo.
-echo Gerando o executavel a partir de SIGAA-Sniper.spec ...
-".buildenv\Scripts\pyinstaller.exe" SIGAA-Sniper.spec --clean --noconfirm --distpath "." --workpath "build"
+echo Gerando o executavel a partir de tools\SIGAA-Sniper.spec ...
+".buildenv\Scripts\pyinstaller.exe" tools\SIGAA-Sniper.spec --clean --noconfirm --distpath "." --workpath "build"
 if errorlevel 1 (
     echo [ERRO] PyInstaller falhou. Veja as mensagens acima.
     pause

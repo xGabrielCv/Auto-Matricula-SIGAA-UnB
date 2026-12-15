@@ -146,14 +146,14 @@ def test_version_info_gerado_bate_com_a_versao_do_programa():
         import gerar_version_info
     finally:
         sys.path.pop(0)
-    with open(os.path.join(RAIZ, "version_info.txt"), encoding="utf-8") as f:
+    with open(os.path.join(RAIZ, "tools", "version_info.txt"), encoding="utf-8") as f:
         atual = f.read()
     assert atual == gerar_version_info.conteudo(), "rode tools/gerar_version_info.py após mudar a versão"
     assert f"u'{VERSAO_APP}.0'" in atual
 
 
 def test_spec_nao_embute_documentos_internos():
-    with open(os.path.join(RAIZ, "SIGAA-Sniper.spec"), encoding="utf-8") as f:
+    with open(os.path.join(RAIZ, "tools", "SIGAA-Sniper.spec"), encoding="utf-8") as f:
         spec = f.read()
     assert "('docs', 'docs')" not in spec
     assert "GUIA_DE_USO.md" in spec and "SEGURANCA.md" in spec

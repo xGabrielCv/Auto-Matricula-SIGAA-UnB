@@ -1,5 +1,5 @@
 """
-Gera version_info.txt (metadados do .exe para o PyInstaller) a partir de
+Gera tools/version_info.txt (metadados do .exe para o PyInstaller) a partir de
 app/versao.py — assim a versão só precisa ser alterada num lugar.
 
 Uso: python tools/gerar_version_info.py   (chamado pelo tools/build_exe.bat)
@@ -63,10 +63,10 @@ def conteudo() -> str:
 
 
 def main() -> None:
-    caminho = os.path.join(RAIZ, "version_info.txt")
+    caminho = os.path.join(RAIZ, "tools", "version_info.txt")
     with open(caminho, "w", encoding="utf-8") as f:
         f.write(conteudo())
-    print(f"version_info.txt gerado para a versão {VERSAO_APP}")
+    print(f"tools/version_info.txt gerado para a versão {VERSAO_APP}")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Interface Web • GUI Tkinter • Terminal • Catálogo Automático • Planeja
 
 <br>
 
-[![Version](https://img.shields.io/badge/Version-7.1.0-0EA5E9?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-7.1.0-0EA5E9?style=for-the-badge)](docs/CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge\&logo=python\&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge\&logo=windows\&logoColor=white)](#-requisitos)
 [![Web](https://img.shields.io/badge/Interface%20Web-recomendada-1D4ED8?style=for-the-badge)](#-interface-web)
@@ -293,7 +293,7 @@ Ou simplesmente `run.bat`, que confere o ambiente e instala as dependências qua
 # 🧪 Testes
 
 ```bash
-pip install -r requirements-dev.txt
+pip install -r tools/requirements-dev.txt
 python -m pytest
 ```
 
@@ -315,7 +315,7 @@ A suíte principal tem **276 testes automatizados aprovados** (incluindo seguran
 | [`docs/MIGRACAO_6_PARA_7.md`](docs/MIGRACAO_6_PARA_7.md) | Migração transparente de configurações e histórico (6.x → 7.0) |
 | [`docs/COMPARATIVO_PROJETOS.md`](docs/COMPARATIVO_PROJETOS.md) | Análise técnica comparativa de 43 projetos públicos + Followw |
 | [`docs/CREDITOS.md`](docs/CREDITOS.md) | Referências conceituais, licenças e créditos |
-| [`CHANGELOG.md`](CHANGELOG.md) | Histórico de versões |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Histórico de versões |
 
 `GUIA_DE_USO.md` e `SEGURANCA.md` também aparecem offline na tela **Ajuda** do programa.
 

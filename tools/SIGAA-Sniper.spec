@@ -1,18 +1,20 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 
+RAIZ = os.path.abspath(os.path.join(SPECPATH, '..'))
 
 a = Analysis(
-    ['main.py'],
-    pathex=[],
+    [os.path.join(RAIZ, 'main.py')],
+    pathex=[RAIZ],
     binaries=[],
     # Interface Web (HTML/CSS/JS) e a ajuda offline vão DENTRO do .exe —
     # o programa funciona mesmo que só o executável seja copiado.
     # Só os documentos de ajuda ao usuário: a pasta docs/ também guarda
     # documentos internos de desenvolvimento, que não devem ir no pacote.
     datas=[
-        ('app/web/static', 'app/web/static'),
-        ('docs/GUIA_DE_USO.md', 'docs'),
-        ('docs/SEGURANCA.md', 'docs'),
+        (os.path.join(RAIZ, 'app/web/static'), 'app/web/static'),
+        (os.path.join(RAIZ, 'docs/GUIA_DE_USO.md'), 'docs'),
+        (os.path.join(RAIZ, 'docs/SEGURANCA.md'), 'docs'),
     ],
     hiddenimports=[],
     hookspath=[],
@@ -43,5 +45,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    version='version_info.txt',
+    version=os.path.join(SPECPATH, 'version_info.txt'),
 )

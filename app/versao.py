@@ -2,7 +2,7 @@
 Fonte única de versão e metadados do programa.
 
 Tudo que mostra versão ou o endereço do repositório (terminal, GUI, Web,
-diagnóstico) importa daqui. O `version_info.txt` usado pelo PyInstaller é
+diagnóstico) importa daqui. O `tools/version_info.txt` usado pelo PyInstaller é
 gerado a partir destes valores por tools/gerar_version_info.py (chamado pelo
 tools/build_exe.bat) — tests/test_utilitarios.py garante que os dois batem.
 """
