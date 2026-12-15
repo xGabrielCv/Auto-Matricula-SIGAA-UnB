@@ -60,6 +60,7 @@ from app.utils.cleanup import limpar_debug_dumps, resumo_espaco_em_disco
 from app.utils.paths import caminho as caminho_projeto
 from app.utils.paths import pasta_config, pasta_docs
 from app.versao import URL_REPOSITORIO
+from app.web.estado_v7 import EstadoV7Mixin
 
 MAX_LOGS_MEMORIA = 1000  # mesmo limite da tela de Logs da GUI
 MAX_EVENTOS_NOTIFICACAO = 50
@@ -140,7 +141,7 @@ def _resultado_json(r: ResultadoChecagem) -> Dict[str, Any]:
     return {"nome": r.nome, "ok": r.ok, "detalhe": r.detalhe}
 
 
-class EstadoWeb:
+class EstadoWeb(EstadoV7Mixin):
     def __init__(self):
         self.lock = threading.RLock()
         self.evento_encerrar = threading.Event()
@@ -188,6 +189,7 @@ class EstadoWeb:
         if not self.carregar_ultima:
             self._tailer_dashboard.pular_para_o_fim()
             self._tailer_logs.pular_para_o_fim()
+        self._init_v7()
 
     # ── Estado geral ──────────────────────────────────────────────────────
 
@@ -285,15 +287,15 @@ class EstadoWeb:
         }
 
     def aceitar_aviso(self, dados: Dict[str, Any]) -> Dict[str, Any]:
-        if not self._verificacao_versao_feita:
-            self._verificacao_versao_feita = True
-            self._verificar_ao_abrir()
         marcadas = dados.get("confirmacoes") or {}
         faltando = [chave for chave, _ in CONFIRMACOES if marcadas.get(chave) is not True]
         if faltando:
             raise ErroApi(400, "É preciso confirmar TODOS os pontos do aviso legal para continuar.", faltando=faltando)
         with self.lock:
             self.aviso_aceito = True
+        if not self._verificacao_versao_feita:
+            self._verificacao_versao_feita = True
+            self._verificar_ao_abrir()
         auditoria.registrar_aceite_aviso()
         return {"ok": True}
 
@@ -494,18 +496,19 @@ class EstadoWeb:
         """True (uma vez) quando passou o limite sem interação E sem execução ativa.
         Nesse caso apaga as credenciais da memória; o servidor troca a chave de acesso."""
         agora = agora or time.time()
-        limite = int((self.settings.get("web") or {}).get("expirar_inatividade_min") or 0)
-        if limite <= 0:
-            return False
-        if self._executor and self._executor.em_execucao():
-            self.ultima_atividade = agora  # nunca interrompe um monitoramento; o relógio recomeça no fim
-            return False
-        if agora - self.ultima_atividade < limite * 60:
-            return False
-        self.sessao.sigaa.limpar()
-        self.sessao.notificacao.limpar()
-        self.aviso_aceito = False
-        self.ultima_atividade = agora
+        with self.lock:
+            limite = int((self.settings.get("web") or {}).get("expirar_inatividade_min") or 0)
+            if limite <= 0:
+                return False
+            if self._executor and self._executor.em_execucao():
+                self.ultima_atividade = agora  # nunca interrompe um monitoramento; o relógio recomeça no fim
+                return False
+            if agora - self.ultima_atividade < limite * 60:
+                return False
+            self.sessao.sigaa.limpar()
+            self.sessao.notificacao.limpar()
+            self.aviso_aceito = False
+            self.ultima_atividade = agora
         auditoria.registrar("sessao_web_expirada", detalhe=f"{limite} min sem uso")
         return True
 

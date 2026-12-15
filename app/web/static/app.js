@@ -939,8 +939,16 @@
     if (!r) return;
     const t = r.totais;
     const modo = r.modo === "monitoramento" ? "Somente monitoramento" : r.dry_run ? "Matrícula em DRY RUN (teste)" : "Matrícula REAL";
-    const motivos = { concluida: "Todas as disciplinas foram processadas", interrompida: "Interrompida pelo usuário",
-      sem_workers: "Nenhum worker conseguiu continuar (login recusado ou falhas seguidas)", erro: "Encerrada por um erro" };
+    const motivos = {
+      concluida: "Todas as disciplinas foram processadas",
+      interrompida: "Interrompida pelo usuário",
+      sem_workers: "Nenhum worker conseguiu continuar (login recusado ou falhas seguidas)",
+      erro: "Encerrada por um erro",
+      fim_agendado: "Horário de término atingido",
+      login_recusado: "Login recusado pelo SIGAA",
+      dados_incorretos: "Dados de confirmação recusados pelo SIGAA",
+      periodo_encerrado: "Período de matrícula encerrado",
+    };
     const nos = h("div", { class: "resumo-execucao" },
       h("p", {}, `${r.inicio} → ${r.fim} (${duracao(r.duracao_seg)}) · ${modo}`),
       h("p", {}, h("strong", {}, motivos[r.motivo_fim] || "Fim da execução")),
@@ -1094,7 +1102,11 @@
   // Período e disciplina filtram TUDO nesta tela (cards, gráficos e lista),
   // para os números sempre concordarem entre si.
   const hist = { dias: 30, disciplina: "", dados: null, selecionadas: new Set() };
-  const MOTIVOS_FIM = { concluida: "Concluída", interrompida: "Interrompida", sem_workers: "Sem workers", erro: "Erro" };
+  const MOTIVOS_FIM = {
+    concluida: "Concluída", interrompida: "Interrompida", sem_workers: "Sem workers", erro: "Erro",
+    fim_agendado: "Fim agendado", login_recusado: "Login recusado",
+    dados_incorretos: "Dados recusados", periodo_encerrado: "Período encerrado",
+  };
   const dataHora = (ts) => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
   const diaCurto = (iso) => { const [a, m, d] = iso.split("-"); return `${d}/${m}${a !== String(new Date().getFullYear()) ? `/${a.slice(2)}` : ""}`; };
 
@@ -2429,6 +2441,10 @@
     if (est.aviso_aceito) iniciarAplicacao();
     else exigirAviso();
   }
+  window.SniperV7Bridge = {
+    $, $$, h, limpar, api, acao, toast, dialogo, confirmar, informar, baixar, irPara,
+    CARREGADORES, estadoApp, mostrarErro,
+  };
   document.addEventListener("visibilitychange", () => { if (!document.hidden && aplicacaoIniciada) atualizarEstado(); });
   boot();
 })();

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/graficos.js" defer></script>
   <script src="/static/app.js" defer></script>
+  <script src="/static/v7.js" defer></script>
 </head>
 <body>
   <a class="pular-conteudo" href="#conteudo">Pular para o conteúdo</a>
@@ -31,8 +32,13 @@
         <ul class="menu" id="menu">
           <li><button type="button" data-tela="execucao"><span aria-hidden="true">▶️</span> Execução</button></li>
           <li><button type="button" data-tela="dashboard"><span aria-hidden="true">📊</span> Dashboard</button></li>
-          <li><button type="button" data-tela="logs"><span aria-hidden="true">📜</span> Logs</button></li>
+          <li><button type="button" data-tela="catalogo"><span aria-hidden="true">🔎</span> Catálogo</button></li>
+          <li><button type="button" data-tela="planejamento"><span aria-hidden="true">🗓️</span> Planejamento</button></li>
+          <li><button type="button" data-tela="minha-matricula"><span aria-hidden="true">🎓</span> Minha Matrícula</button></li>
+          <li class="menu-separador" aria-hidden="true"></li>
           <li><button type="button" data-tela="historico"><span aria-hidden="true">🗂️</span> Histórico</button></li>
+          <li><button type="button" data-tela="desempenho"><span aria-hidden="true">⚡</span> Desempenho</button></li>
+          <li><button type="button" data-tela="logs"><span aria-hidden="true">📜</span> Logs</button></li>
           <li class="menu-separador" aria-hidden="true"></li>
           <li><button type="button" data-tela="credenciais"><span aria-hidden="true">🔑</span> Credenciais</button></li>
           <li><button type="button" data-tela="disciplinas"><span aria-hidden="true">📚</span> Disciplinas</button></li>
@@ -836,6 +842,273 @@
               <p>Cria um atalho para abrir o programa direto da Área de Trabalho.</p>
               <div class="acoes acoes-compactas"><button type="button" class="botao botao-secundario" id="sobre-atalho">🖥️ Criar atalho</button></div>
               <pre class="bloco-codigo" id="sobre-guia" hidden></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- 🔎 CATÁLOGO ACADÊMICO AUTOMÁTICO (v7.0) -->
+        <section class="tela" id="tela-catalogo" data-titulo="Catálogo de Disciplinas" hidden>
+          <div class="cartao">
+            <div class="cartao-cabecalho">
+              <h2>Catálogo Acadêmico UnB <button type="button" class="ajuda-mini" data-ajuda="catalogo" aria-label="Ajuda: Catálogo">?</button></h2>
+              <div class="acoes acoes-compactas">
+                <button type="button" class="botao botao-primario botao-pequeno" id="cat-atualizar">↻ Atualizar do SIGAA (Público)</button>
+                <button type="button" class="botao botao-secundario botao-pequeno" id="cat-cancelar" hidden>⏹️ Cancelar</button>
+                <button type="button" class="botao botao-fantasma botao-pequeno" id="cat-demo">🎓 Popular Demo Offline</button>
+              </div>
+            </div>
+            <p class="texto-suave" id="cat-status-texto">Carregando estado do catálogo local…</p>
+            <p class="alerta alerta-aviso" id="cat-aviso-cache" hidden></p>
+            <div class="barra-progresso" id="cat-progresso" hidden><div class="barra-progresso-valor" id="cat-progresso-valor"></div></div>
+            <div class="filtros filtros-v7">
+              <label class="filtro-busca">Pesquisar (nome, código, docente, local)<input type="search" id="cat-q" placeholder="ex: Cálculo, CIC0004, FGA0211, Maristela"></label>
+              <label>Semestre<select id="cat-periodo"><option value="">Todos</option></select></label>
+              <label>Campus<select id="cat-campus"><option value="">Todos</option></select></label>
+              <label>Turno<select id="cat-turno"><option value="">Todos</option><option value="M">Manhã (M)</option><option value="T">Tarde (T)</option><option value="N">Noite (N)</option></select></label>
+              <label>Ordenar por<select id="cat-ordem"><option value="codigo">Código</option><option value="nome">Nome</option><option value="vagas_disponiveis">Vagas (cache)</option><option value="professor">Professor</option></select></label>
+              <label class="caixa"><input type="checkbox" id="cat-com-vagas"> Somente com vagas no cache</label>
+            </div>
+            <div class="barra-acoes">
+              <span class="texto-suave" id="cat-contagem">0 turmas</span>
+              <span class="espaco"></span>
+              <button type="button" class="botao botao-primario botao-pequeno" id="cat-add-monitor" disabled>➕ Adicionar selecionadas ao monitoramento</button>
+              <button type="button" class="botao botao-secundario botao-pequeno" id="cat-add-plano" disabled>🗓️ Enviar ao Planejador</button>
+            </div>
+            <div class="tabela-rolavel">
+              <table class="tabela">
+                <thead><tr><th scope="col"><span class="visualmente-oculto">Sel</span></th><th scope="col">Disciplina</th><th scope="col">Turma</th><th scope="col">Sem.</th><th scope="col">Professor</th><th scope="col">Horário</th><th scope="col">Campus / Local</th><th scope="col" class="num">Vagas (cache)</th><th scope="col">Requisitos</th></tr></thead>
+                <tbody id="cat-linhas"></tbody>
+              </table>
+            </div>
+            <p class="vazio" id="cat-vazio" hidden>Nenhuma turma no catálogo local. Clique em "Atualizar do SIGAA (Público)" ou "Popular Demo Offline".</p>
+          </div>
+        </section>
+
+        <!-- 🗓️ PLANEJAMENTO ACADÊMICO INTEGRADO (v7.0) -->
+        <section class="tela" id="tela-planejamento" data-titulo="Planejamento de Matrícula" hidden>
+          <div class="grade-2">
+            <div class="cartao">
+              <div class="cartao-cabecalho">
+                <h2>Planos de Matrícula <button type="button" class="ajuda-mini" data-ajuda="planejamento" aria-label="Ajuda: Planejamento">?</button></h2>
+                <div class="acoes acoes-compactas">
+                  <button type="button" class="botao botao-primario botao-pequeno" id="plan-novo">➕ Novo plano</button>
+                  <button type="button" class="botao botao-fantasma botao-pequeno" id="plan-importar">⬆️ Importar JSON</button>
+                </div>
+              </div>
+              <div class="campo-linha">
+                <label class="expandir">Plano selecionado<select id="plan-select"></select></label>
+                <button type="button" class="botao botao-secundario botao-pequeno" id="plan-exportar">⬇️ Exportar</button>
+                <button type="button" class="botao botao-perigo-contorno botao-pequeno" id="plan-remover">🗑️</button>
+              </div>
+              <div class="formulario">
+                <div class="grade-2 grade-compacta">
+                  <label>Nome do plano<input id="plan-nome" type="text" placeholder="Ex: Plano A — 2026.2"></label>
+                  <label>Semestre<input id="plan-periodo" type="text" placeholder="2026.2"></label>
+                </div>
+                <h3>Disciplinas do plano</h3>
+                <div class="campo-linha">
+                  <input id="plan-add-codigo" type="text" placeholder="Código (ex: FGA0211)">
+                  <input id="plan-add-turmas" type="text" placeholder="Turmas princ. (ex: 01,02)">
+                  <select id="plan-add-prio"><option value="alta">Alta</option><option value="normal" selected>Normal</option><option value="baixa">Baixa</option></select>
+                  <label class="caixa"><input type="checkbox" id="plan-add-obrig"> Obrig.</label>
+                  <button type="button" class="botao botao-secundario botao-pequeno" id="plan-add-item">Adicionar</button>
+                </div>
+                <div class="tabela-rolavel">
+                  <table class="tabela">
+                    <thead><tr><th scope="col">Código</th><th scope="col">Turmas</th><th scope="col">Prioridade</th><th scope="col">Obrig.</th><th scope="col">Ação</th></tr></thead>
+                    <tbody id="plan-itens"></tbody>
+                  </table>
+                </div>
+                <details class="opcoes-extras">
+                  <summary>Preferências e restrições do otimizador</summary>
+                  <div class="grade-2 grade-compacta">
+                    <label>Professores preferidos (vírgula)<input id="plan-pref-profs" type="text" placeholder="ex: Maristela, Mauricio"></label>
+                    <label>Professores evitados (vírgula)<input id="plan-evit-profs" type="text" placeholder="ex: Fulano"></label>
+                    <label>Horários indisponíveis (SIGAA)<input id="plan-hor-indisp" type="text" placeholder="ex: 35T123456, 6N1234"></label>
+                    <label>Turmas excluídas (CÓD-TURMA)<input id="plan-excluidas" type="text" placeholder="ex: CIC0090-02"></label>
+                    <label>Turnos a evitar (M,T,N)<input id="plan-turnos-evit" type="text" placeholder="ex: N"></label>
+                    <label>Máximo de créditos<input id="plan-max-cred" type="number" min="4" max="60" value="28"></label>
+                  </div>
+                  <label class="caixa"><input type="checkbox" id="plan-min-dias" checked> Minimizar dias no campus</label>
+                  <label class="caixa"><input type="checkbox" id="plan-min-janelas" checked> Minimizar janelas entre aulas</label>
+                  <label class="caixa"><input type="checkbox" id="plan-respeitar-pre" checked> Validar pré-requisitos e co-requisitos</label>
+                </details>
+                <div class="acoes">
+                  <button type="button" class="botao botao-secundario" id="plan-salvar">💾 Salvar plano</button>
+                  <button type="button" class="botao botao-primario" id="plan-otimizar">⚡ Otimizar grades localmente</button>
+                  <button type="button" class="botao botao-secundario" id="plan-aplicar-motor">🚀 Enviar ao monitoramento</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="cartao">
+              <h2>Grades sugeridas (otimizador local)</h2>
+              <p class="texto-suave" id="plan-opt-resumo">Clique em "Otimizar grades localmente" para calcular combinações sem choque (100% offline).</p>
+              <div id="plan-opt-alertas"></div>
+              <div id="plan-opt-solucoes"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 🎓 MINHA MATRÍCULA, OPERAÇÕES E CALENDÁRIO (v7.0) -->
+        <section class="tela" id="tela-minha-matricula" data-titulo="Minha Matrícula" hidden>
+          <div class="abas" role="tablist" aria-label="Seções de Minha Matrícula" id="mat-abas">
+            <button type="button" role="tab" aria-selected="true" data-aba="grade">Matrículas & Grade</button>
+            <button type="button" role="tab" aria-selected="false" data-aba="operacoes">Troca / Retirada / Trancamento</button>
+            <button type="button" role="tab" aria-selected="false" data-aba="calendario">Calendário Acadêmico</button>
+          </div>
+
+          <div id="painel-mat-grade">
+            <div class="cartao">
+              <div class="cartao-cabecalho">
+                <h2>Minha Matrícula Real <button type="button" class="ajuda-mini" data-ajuda="minha_matricula" aria-label="Ajuda: Minha Matrícula">?</button></h2>
+                <div class="acoes acoes-compactas">
+                  <button type="button" class="botao botao-primario botao-pequeno" id="mat-sync">↻ Sincronizar com o SIGAA</button>
+                  <button type="button" class="botao botao-fantasma botao-pequeno" id="mat-sync-demo">🎓 Carregar Demo</button>
+                </div>
+              </div>
+              <p class="texto-suave" id="mat-status">Nenhuma sincronização realizada ainda.</p>
+              <div class="legenda-estados" id="mat-legenda"></div>
+              <div id="mat-conflitos"></div>
+              <div class="tabela-rolavel">
+                <table class="tabela">
+                  <thead><tr><th scope="col">Estado</th><th scope="col">Disciplina</th><th scope="col">Turma</th><th scope="col">Professor</th><th scope="col">Horário</th><th scope="col">Sala / Local</th><th scope="col" class="num">CH</th></tr></thead>
+                  <tbody id="mat-linhas"></tbody>
+                </table>
+              </div>
+              <p class="vazio" id="mat-vazio" hidden>Nenhuma disciplina sincronizada ainda.</p>
+              <div class="campo-linha" style="margin-top:12px">
+                <label class="expandir">Disciplinas já cumpridas (para pré-requisitos, separadas por vírgula)<input id="mat-cumpridas" type="text" placeholder="ex: CIC0004, MAT0025"></label>
+                <button type="button" class="botao botao-secundario botao-pequeno" id="mat-salvar-cumpridas">💾 Salvar cumpridas</button>
+              </div>
+            </div>
+            <div class="cartao">
+              <h2>Grade Semanal Consolidada</h2>
+              <div class="tabela-rolavel" id="mat-grade-wrap"></div>
+            </div>
+          </div>
+
+          <div id="painel-mat-operacoes" hidden>
+            <div class="grade-2">
+              <div class="cartao formulario">
+                <h2>Preparar Operação Acadêmica <button type="button" class="ajuda-mini" data-ajuda="operacoes_academicas" aria-label="Ajuda: Operações">?</button></h2>
+                <p class="alerta alerta-aviso">⚠️ Operações acadêmicas podem ser <strong>irreversíveis</strong>. Todas começam em modo <strong>Simulação (DRY RUN)</strong> e exigem consentimento explícito antes de qualquer envio.</p>
+                <label>Tipo de operação
+                  <select id="op-tipo">
+                    <option value="troca">🔄 Troca de turma (origem → destino)</option>
+                    <option value="retirada">➖ Retirada de disciplina</option>
+                    <option value="trancamento">🧪 Trancamento de disciplina (EXPERIMENTAL)</option>
+                  </select>
+                </label>
+                <div class="grade-2 grade-compacta">
+                  <label>Código origem<input id="op-cod-orig" type="text" placeholder="ex: CIC0090"></label>
+                  <label>Turma origem<input id="op-tur-orig" type="text" placeholder="ex: 01"></label>
+                </div>
+                <div class="grade-2 grade-compacta" id="op-bloco-destino">
+                  <label>Código destino<input id="op-cod-dest" type="text" placeholder="ex: CIC0090"></label>
+                  <label>Turma destino<input id="op-tur-dest" type="text" placeholder="ex: 02"></label>
+                </div>
+                <label class="caixa"><input type="checkbox" id="op-dry-run" checked> <strong>Modo Simulação (DRY RUN)</strong> — valida riscos sem alterar o SIGAA</label>
+                <label class="caixa"><input type="checkbox" id="op-tranc-exp"> Habilitar trancamento experimental (não validado no SIGAA real)</label>
+                <div class="acoes">
+                  <button type="button" class="botao botao-primario" id="op-preparar">🛡️ Validar e preparar operação</button>
+                </div>
+              </div>
+              <div class="cartao">
+                <h2>Fila e Histórico Transacional</h2>
+                <p class="dica">Operações interrompidas ao reiniciar nunca são reenviadas automaticamente — aparecem como <strong>INCERTAS</strong> para conferência e reconciliação.</p>
+                <div id="op-lista"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="painel-mat-calendario" hidden>
+            <div class="cartao">
+              <div class="cartao-cabecalho">
+                <h2>Calendário Acadêmico UnB <button type="button" class="ajuda-mini" data-ajuda="calendario" aria-label="Ajuda: Calendário">?</button></h2>
+                <div class="acoes acoes-compactas">
+                  <button type="button" class="botao botao-primario botao-pequeno" id="cal-atualizar">↻ Consultar página da SAA</button>
+                  <button type="button" class="botao botao-secundario botao-pequeno" id="cal-ics">📅 Exportar .ics</button>
+                </div>
+              </div>
+              <p class="texto-suave" id="cal-status"></p>
+              <div id="cal-ativas"></div>
+              <div id="cal-periodos"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ⚡ DESEMPENHO EM TEMPO REAL E CENTRAL DE BENCHMARKS (v7.0) -->
+        <section class="tela" id="tela-desempenho" data-titulo="Desempenho e Benchmarks" hidden>
+          <div class="abas nao-imprimir" role="tablist" aria-label="Seções de Desempenho" id="desemp-abas">
+            <button type="button" role="tab" aria-selected="true" data-aba="recursos">1. Monitoramento Real de Recursos</button>
+            <button type="button" role="tab" aria-selected="false" data-aba="benchmarks">2. Central de Benchmarks (Simulado)</button>
+          </div>
+
+          <div id="painel-desemp-recursos">
+            <div class="cartao">
+              <div class="cartao-cabecalho">
+                <h2>Consumo Real do SIGAA Sniper vs Computador <button type="button" class="ajuda-mini" data-ajuda="desempenho" aria-label="Ajuda: Desempenho">?</button></h2>
+                <button type="button" class="botao botao-fantasma botao-pequeno" id="rec-atualizar">↻ Atualizar agora</button>
+              </div>
+              <p class="dica">Medições reais via API do sistema operacional (sem estimativas inventadas). O monitoramento não inicia nem mantém o motor de automação ativo quando parado.</p>
+              <div class="grade-cards" id="rec-cards-app"></div>
+              <h3>Sistema, Motor e Armazenamento</h3>
+              <div class="grade-cards" id="rec-cards-sys"></div>
+              <figure class="cartao grafico" id="graf-rec-ram" data-titulo="Histórico de RAM do processo (MB)">
+                <figcaption><h3>Histórico de RAM do processo SIGAA Sniper (MB)</h3></figcaption>
+              </figure>
+            </div>
+          </div>
+
+          <div id="painel-desemp-benchmarks" hidden>
+            <div class="cartao">
+              <div class="cartao-cabecalho">
+                <h2>Central de Benchmarks Controlados (SIGAA Simulado Local)</h2>
+                <div class="acoes acoes-compactas nao-imprimir">
+                  <button type="button" class="botao botao-fantasma botao-pequeno" id="bench-exp-json">⬇️ JSON</button>
+                  <button type="button" class="botao botao-fantasma botao-pequeno" id="bench-exp-csv">📊 CSV</button>
+                  <button type="button" class="botao botao-fantasma botao-pequeno" id="bench-imprimir">🖨️ Imprimir</button>
+                </div>
+              </div>
+              <p class="alerta alerta-info">🛡️ Todos os benchmarks rodam <strong>100% contra um SIGAA simulado local</strong> — nenhuma carga é enviada ao SIGAA real da UnB.</p>
+              <div class="campo-linha nao-imprimir">
+                <label class="expandir">Perfil de benchmark
+                  <select id="bench-perfil">
+                    <option value="rapido">Rápido (~3-5s)</option>
+                    <option value="padrao" selected>Padrão (~8-12s)</option>
+                    <option value="completo">Completo (todos os cenários)</option>
+                    <option value="estabilidade">Estabilidade (falhas, sessão, disjuntor)</option>
+                    <option value="longa_duracao">Longa duração / Memória</option>
+                    <option value="personalizado">Personalizado</option>
+                  </select>
+                </label>
+                <button type="button" class="botao botao-primario" id="bench-iniciar">▶️ Executar benchmark</button>
+                <button type="button" class="botao botao-secundario" id="bench-cancelar" disabled>⏹️ Cancelar</button>
+              </div>
+              <p class="texto-suave" id="bench-prog-texto"></p>
+              <div class="barra-progresso" id="bench-progresso" hidden><div class="barra-progresso-valor" id="bench-progresso-valor"></div></div>
+              <div id="bench-ultimo-resultado"></div>
+            </div>
+
+            <div class="cartao">
+              <div class="cartao-cabecalho">
+                <h2>Comparação de Desempenho (v6.2.0 vs v7.0.0 e entre execuções)</h2>
+                <button type="button" class="botao botao-perigo-contorno botao-pequeno nao-imprimir" id="bench-apagar">🗑️ Limpar histórico</button>
+              </div>
+              <div class="campo-linha nao-imprimir">
+                <label class="expandir">Referência A<select id="bench-comp-a"></select></label>
+                <label class="expandir">Execução B<select id="bench-comp-b"></select></label>
+                <button type="button" class="botao botao-secundario" id="bench-comparar">⚖️ Comparar</button>
+              </div>
+              <div id="bench-comp-resultado"></div>
+              <h3>Histórico local de benchmarks</h3>
+              <div class="tabela-rolavel">
+                <table class="tabela">
+                  <thead><tr><th scope="col">Data</th><th scope="col">ID</th><th scope="col">Versão</th><th scope="col">Perfil</th><th scope="col">Status</th><th scope="col" class="num">Duração</th></tr></thead>
+                  <tbody id="bench-hist-linhas"></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>

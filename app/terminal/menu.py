@@ -106,6 +106,11 @@ def menu_principal():
     # Mesmo comportamento da GUI: segredos de notificação salvos (opt-in) são
     # carregados na sessão — antes o terminal os ignorava silenciosamente.
     aplicar_segredos_notificacao_salvos(obter_sessao().notificacao)
+    try:
+        from app.core.operacoes_academicas import reconciliar_apos_reinicio
+        reconciliar_apos_reinicio()
+    except Exception:
+        pass
     _avisar_encerramento_anterior()
     while True:
         cabecalho("")
@@ -116,11 +121,14 @@ def menu_principal():
         print("[4] Configurações")
         print("[5] Diagnóstico")
         print("[7] 🎓 Demonstração (SIGAA simulado, sem login — para aprender e testar notificações)")
+        print("[8] 🧭 Catálogo, Planejamento, Minha Matrícula & Benchmarks (v7.0)")
         print("[6] Sair")
         escolha = input("\nEscolha: ").strip()
 
         if escolha == "7":
             fluxo_demonstracao()
+        elif escolha == "8":
+            menu_academico_v7()
         elif escolha == "0":
             from app.web.server import executar_interface_web
             executar_interface_web()
@@ -1230,6 +1238,69 @@ def menu_eventos():
             texto, categoria = "", ""
         elif escolha == "5":
             return
+
+
+def menu_academico_v7():
+    """Acesso via terminal às funcionalidades da v7.0 (mesmo núcleo da Web/GUI)."""
+    from app.core import benchmarks as bench_mod
+    from app.core import calendario as cal_mod
+    from app.core import catalogo as cat_mod
+    from app.core import minha_matricula as mat_mod
+    from app.core import planejador as plan_mod
+    from app.core.resource_monitor import obter_monitor_recursos
+
+    while True:
+        cabecalho("Ferramentas Acadêmicas & Benchmarks (v7.0)")
+        print("[1] 🔎 Pesquisar no Catálogo Acadêmico (ou popular demo)")
+        print("[2] 🎓 Minha Matrícula (visualizar / sincronizar demo)")
+        print("[3] 🗓️ Planejamento de Matrícula (listar / otimizar)")
+        print("[4] 📅 Calendário Acadêmico UnB (ver / exportar .ics)")
+        print("[5] ⚡ Desempenho em tempo real & Benchmark rápido (simulado)")
+        print("[0] Voltar")
+        op = input("\nEscolha: ").strip()
+        if op == "0" or not op:
+            return
+        if op == "1":
+            termo = input("Buscar no catálogo (ENTER = todos, 'demo' = popular demo): ").strip()
+            if termo.lower() == "demo":
+                r = cat_mod.popular_catalogo_demo()
+                print(f"\n✅ Catálogo demo populado com {r['turmas_salvas']} turmas.")
+            else:
+                r = cat_mod.buscar_catalogo(q=termo, limite=25)
+                print(f"\nEncontradas: {r['total']} (vagas em cache — última atualização: {r['status']['ultima_atualizacao'] or 'nunca'})")
+                for t in r["itens"]:
+                    print(f"  {t['codigo']}-{t['turma']} ({t['periodo']}) | {t['nome'][:35]} | {t['horario']} | vagas cache: {t['vagas_disponiveis']}/{t['vagas_ofertadas']}")
+            pausar()
+        elif op == "2":
+            snap = mat_mod.carregar_snapshot()
+            print(f"\nSemestre: {snap['periodo']} | Sincronizada: {snap['sincronizado_em'] or 'nunca'} | {len(snap['disciplinas'])} disciplina(s)")
+            for d in snap["disciplinas"]:
+                print(f"  [{d['status']}] {d['codigo']}-{d['turma']} | {d['horario_humano'] or d['horario']} | {d['local']}")
+            if input("\nCarregar matrícula demo para teste? [s/N]: ").strip().lower() == "s":
+                mat_mod.sincronizar_demo()
+                print("✅ Matrícula demo carregada.")
+            pausar()
+        elif op == "3":
+            planos = plan_mod.carregar_planos()
+            print(f"\nPlanos salvos: {len(planos)}")
+            for p in planos:
+                print(f"  • {p['nome']} ({p['periodo']}) — {len(p.get('itens') or [])} disciplina(s)")
+            pausar()
+        elif op == "4":
+            cal = cal_mod.resumo_calendario()
+            print(f"\nSemestre vigente: {cal['semestre_vigente']} | Próximo: {cal['proximo_semestre']}")
+            for j in cal["proximas_janelas"][:6]:
+                print(f"  • [{j['periodo']}] {j['rotulo']}: {j['inicio']} → {j['fim']}")
+            pausar()
+        elif op == "5":
+            rec = obter_monitor_recursos().amostrar()
+            print(f"\nRAM processo: {rec['app']['ram_atual_mb']} MB | Threads: {rec['app']['threads']} | PID: {rec['pid']}")
+            if input("Executar benchmark rápido contra SIGAA simulado? [s/N]: ").strip().lower() == "s":
+                res = bench_mod.executar_benchmark(perfil="rapido")
+                print(f"\n✅ Benchmark {res['id']} concluído em {res['duracao_seg']}s ({res['status']}):")
+                for _k, v in res["resultados"].items():
+                    print(f"  • {v['rotulo']}: {'OK' if v.get('ok') else 'FALHA'} — {v.get('resumo') or v.get('erro')}")
+            pausar()
 
 
 if __name__ == "__main__":

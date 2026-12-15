@@ -45,6 +45,7 @@ ARQUIVOS_ESTATICOS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
     "/static/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/static/v7.js": ("v7.js", "application/javascript; charset=utf-8"),
     "/static/graficos.js": ("graficos.js", "application/javascript; charset=utf-8"),
     "/static/icone.svg": ("icone.svg", "image/svg+xml"),
 }
@@ -188,6 +189,44 @@ def _montar_rotas(e: EstadoWeb):
         _Rota("POST", r"/api/configuracao-inicial/validar", corpo(e.validar_etapa_assistente)),
         _Rota("POST", r"/api/configuracao-inicial/resumo", corpo(e.resumo_assistente)),
         _Rota("POST", r"/api/encerrar", corpo(e.encerrar), exige_aviso=False),
+
+        # v7.0 — Catálogo, Minha Matrícula, Operações Acadêmicas, Planejamento, Calendário, Desempenho/Benchmarks
+        _Rota("GET", r"/api/catalogo/status", sem_args(e.catalogo_status)),
+        _Rota("GET", r"/api/catalogo", lambda _m, q, _d: e.catalogo_buscar(q)),
+        _Rota("POST", r"/api/catalogo/atualizar", corpo(e.catalogo_atualizar_iniciar)),
+        _Rota("POST", r"/api/catalogo/atualizar/cancelar", sem_args(e.catalogo_atualizar_cancelar)),
+        _Rota("POST", r"/api/catalogo/demo", corpo(e.catalogo_popular_demo)),
+        _Rota("POST", r"/api/catalogo/adicionar", corpo(e.catalogo_adicionar_monitoramento)),
+
+        _Rota("GET", r"/api/minha-matricula", sem_args(e.minha_matricula_visao)),
+        _Rota("POST", r"/api/minha-matricula/sincronizar", corpo(e.minha_matricula_sincronizar)),
+        _Rota("POST", r"/api/minha-matricula/cumpridas", corpo(e.minha_matricula_cumpridas)),
+
+        _Rota("GET", r"/api/academico/operacoes", sem_args(e.academico_listar)),
+        _Rota("POST", r"/api/academico/operacoes/preparar", corpo(e.academico_preparar)),
+        _Rota("POST", r"/api/academico/operacoes/([A-Za-z0-9_-]{1,64})/executar", lambda m, _q, d: e.academico_executar(m.group(1), d)),
+        _Rota("POST", r"/api/academico/operacoes/([A-Za-z0-9_-]{1,64})/cancelar", lambda m, _q, _d: e.academico_cancelar(m.group(1))),
+        _Rota("POST", r"/api/academico/operacoes/([A-Za-z0-9_-]{1,64})/reconciliar", lambda m, _q, _d: e.academico_reconciliar(m.group(1))),
+        _Rota("POST", r"/api/academico/config", corpo(e.salvar_config_academica)),
+
+        _Rota("GET", r"/api/planejador/planos", sem_args(e.planejador_listar)),
+        _Rota("POST", r"/api/planejador/planos", corpo(e.planejador_salvar)),
+        _Rota("POST", r"/api/planejador/planos/([A-Za-z0-9_-]{1,64})/remover", lambda m, _q, _d: e.planejador_remover(m.group(1))),
+        _Rota("POST", r"/api/planejador/otimizar", corpo(e.planejador_otimizar)),
+        _Rota("POST", r"/api/planejador/aplicar", corpo(e.planejador_aplicar_motor)),
+        _Rota("POST", r"/api/planejador/importar", corpo(e.planejador_importar)),
+
+        _Rota("GET", r"/api/calendario", sem_args(e.calendario_resumo)),
+        _Rota("POST", r"/api/calendario/atualizar-saa", sem_args(e.calendario_atualizar_saa)),
+        _Rota("POST", r"/api/calendario/confirmar", corpo(e.calendario_confirmar)),
+
+        _Rota("GET", r"/api/desempenho/recursos", sem_args(e.desempenho_recursos)),
+        _Rota("GET", r"/api/benchmarks", sem_args(e.benchmarks_listar)),
+        _Rota("GET", r"/api/benchmarks/status", sem_args(e.benchmarks_status)),
+        _Rota("POST", r"/api/benchmarks/iniciar", corpo(e.benchmarks_iniciar)),
+        _Rota("POST", r"/api/benchmarks/cancelar", sem_args(e.benchmarks_cancelar)),
+        _Rota("GET", r"/api/benchmarks/comparar", lambda _m, q, _d: e.benchmarks_comparar(q)),
+        _Rota("POST", r"/api/benchmarks/apagar", corpo(e.benchmarks_apagar)),
     ]
 
 
@@ -374,6 +413,38 @@ class _Handler(BaseHTTPRequestHandler):
             conteudo, nome = estado.gerar_pacote_suporte()
             self._responder(HTTPStatus.OK, conteudo, "application/zip", {"Content-Disposition": f'attachment; filename="{nome}"'})
             return
+        if metodo == "GET" and url.path == "/api/calendario/exportar.ics":
+            if not estado.aviso_aceito:
+                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
+                return
+            q = parse_qs(url.query)
+            conteudo, nome = estado.calendario_exportar_ics(q.get("periodo", [""])[0])
+            self._responder(HTTPStatus.OK, conteudo, "text/calendar; charset=utf-8", {"Content-Disposition": f'attachment; filename="{nome}"'})
+            return
+        if metodo == "GET" and url.path == "/api/benchmarks/exportar":
+            if not estado.aviso_aceito:
+                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
+                return
+            q = parse_qs(url.query)
+            try:
+                conteudo, tipo, nome = estado.benchmarks_exportar(q.get("formato", ["json"])[0], q.get("id", [""])[0])
+            except ErroApi as erro:
+                self._erro(erro.status, erro.mensagem)
+                return
+            self._responder(HTTPStatus.OK, conteudo, tipo, {"Content-Disposition": f'attachment; filename="{nome}"'})
+            return
+        if metodo == "GET" and url.path.startswith("/api/planejador/planos/") and url.path.endswith("/exportar"):
+            if not estado.aviso_aceito:
+                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
+                return
+            pid = url.path.split("/")[-2]
+            try:
+                conteudo, nome = estado.planejador_exportar(pid)
+            except ErroApi as erro:
+                self._erro(erro.status, erro.mensagem)
+                return
+            self._responder(HTTPStatus.OK, conteudo, "application/json; charset=utf-8", {"Content-Disposition": f'attachment; filename="{nome}"'})
+            return
         if metodo == "GET" and url.path == "/api/logs/arquivo":
             if not estado.aviso_aceito:
                 self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
@@ -382,8 +453,10 @@ class _Handler(BaseHTTPRequestHandler):
             if not os.path.exists(caminho):
                 self._erro(HTTPStatus.NOT_FOUND, "O arquivo de log ainda não existe (nenhuma execução foi feita).")
                 return
-            with open(caminho, "rb") as f:
-                conteudo = f.read()
+            with open(caminho, "r", encoding="utf-8", errors="replace") as f:
+                texto_log = f.read()
+            from app.core.suporte import redigir_texto
+            conteudo = redigir_texto(texto_log, estado.sessao.sigaa).encode("utf-8")
             self._responder(HTTPStatus.OK, conteudo, "application/json; charset=utf-8",
                             {"Content-Disposition": 'attachment; filename="sigaa_sniper_audit.json"'})
             return

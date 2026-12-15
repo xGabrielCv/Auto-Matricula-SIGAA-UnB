@@ -36,6 +36,7 @@ from app.gui.screens.diagnostico import TelaDiagnostico
 from app.gui.screens.experimental import TelaExperimental
 from app.gui.screens.ajuda import TelaAjuda
 from app.gui.screens.sobre import TelaSobre
+from app.gui.screens.v7_telas import TelaCatalogo, TelaDesempenho, TelaMinhaMatricula, TelaPlanejamento
 from app.gui.barra_status import BarraStatus
 from app.gui.disclaimer_dialog import DialogoAvisoLegal
 from app.gui.responsive import aplicar_geometria_responsiva
@@ -96,6 +97,11 @@ class SniperApp(tk.Tk):
         self._parando = False
 
         limpar_debug_dumps(manter=self.settings["logs"]["arquivos_mantidos"])  # limpeza automática silenciosa ao abrir (seção 28)
+        try:
+            from app.core.operacoes_academicas import reconciliar_apos_reinicio
+            reconciliar_apos_reinicio()
+        except Exception:
+            pass
 
         self._construir_layout()
         self.protocol("WM_DELETE_WINDOW", self._ao_fechar)
@@ -131,8 +137,12 @@ class SniperApp(tk.Tk):
         self._telas = {}
         self._registrar_tela("execucao", "▶️ Execução", TelaExecucao)
         self._registrar_tela("dashboard", "📊 Dashboard", TelaDashboard)
+        self._registrar_tela("catalogo", "🔎 Catálogo", TelaCatalogo)
+        self._registrar_tela("planejamento", "🗓️ Planejamento", TelaPlanejamento)
+        self._registrar_tela("minha-matricula", "🎓 Minha Matrícula", TelaMinhaMatricula)
         self._registrar_tela("logs", "📜 Logs", TelaLogs)
         self._registrar_tela("historico", "🗂️ Histórico", TelaHistorico)
+        self._registrar_tela("desempenho", "⚡ Desempenho", TelaDesempenho)
         self._registrar_tela("credenciais", "🔑 Credenciais", TelaCredenciais)
         self._registrar_tela("disciplinas", "📚 Disciplinas", TelaDisciplinas)
         self._registrar_tela("notificacoes", "🔔 Notificações", TelaNotificacoes)

@@ -107,6 +107,17 @@ class TelaExecucao(ttk.Frame):
         self.var_dry_run.set(self.app.settings["dry_run"])
         self.var_agendar.set(self.app.settings.get("agendar_inicio") or "")
         self.var_fim.set(self.app.settings.get("agendar_fim") or "")
+        janela = self.app.settings.get("janela") or {}
+        if hasattr(self, "var_janela_ativa"):
+            self.var_janela_ativa.set(bool(janela.get("ativa")))
+        if hasattr(self, "var_janela_inicio"):
+            self.var_janela_inicio.set(janela.get("inicio") or "07:00")
+        if hasattr(self, "var_janela_fim"):
+            self.var_janela_fim.set(janela.get("fim") or "23:00")
+        if hasattr(self, "var_relogio"):
+            self.var_relogio.set(bool(self.app.settings.get("agendamento_relogio_sigaa")))
+        if hasattr(self, "var_verificacao"):
+            self.var_verificacao.set(bool(self.app.settings.get("verificacao_previa", True)))
         self._atualizar_visibilidade()
 
     def _atualizar_visibilidade(self):

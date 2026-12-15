@@ -639,6 +639,24 @@ figure.grafico figcaption p { font-size: .86rem; margin-bottom: 8px; }
   .faixa .espaco { display: none; }
   .botao { white-space: normal; max-width: 100%; text-align: center; }
 }
+/* ── v7.0: Grade semanal, filtros extras, badges de estado acadêmico ── */
+.filtros-v7 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; margin: 12px 0; }
+.legenda-estados { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.selo-estado { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; border: 1px solid var(--borda); }
+.estado-confirmada { background: rgba(16, 185, 129, .16); color: #10b981; border-color: rgba(16, 185, 129, .4); }
+.estado-planejada { background: rgba(59, 130, 246, .16); color: #60a5fa; border-color: rgba(59, 130, 246, .4); }
+.estado-monitorada { background: rgba(168, 85, 247, .16); color: #c084fc; border-color: rgba(168, 85, 247, .4); }
+.estado-pendente, .estado-aguardando_confirmacao, .estado-em_execucao { background: rgba(245, 158, 11, .16); color: #f59e0b; border-color: rgba(245, 158, 11, .4); }
+.estado-desatualizada { background: rgba(148, 163, 184, .18); color: var(--texto-suave); }
+.estado-incerta, .estado-recusada { background: rgba(239, 68, 68, .16); color: #f87171; border-color: rgba(239, 68, 68, .4); }
+.estado-simulada, .estado-concluida { background: rgba(16, 185, 129, .16); color: #10b981; }
+.grade-semanal th, .grade-semanal td { font-size: .8rem; vertical-align: top; min-width: 92px; }
+.grade-celula-item { padding: 4px 6px; border-radius: 6px; margin-bottom: 4px; border: 1px solid var(--borda); font-size: .76rem; }
+.grade-celula-conflito { border-color: #ef4444; background: rgba(239, 68, 68, .15); }
+.op-card { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.solucao-card { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.cal-periodo { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-top: 10px; }
+.alerta-info { background: rgba(59, 130, 246, .12); border: 1px solid rgba(59, 130, 246, .35); color: var(--texto); padding: 10px 12px; border-radius: 8px; }
 @media (max-width: 400px) {
   .topo { padding: 8px 10px; gap: 6px; }
   .topo .botao-menu, .topo .sino, .topo .botao-paleta { padding-inline: 8px; }

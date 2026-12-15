@@ -150,6 +150,60 @@ Segurança: a senha nunca é enviada sem criptografia, nunca vai para logs, rela
 Se o envio falhar, o monitoramento continua normalmente."""
 
 
+TEXTO_AJUDA_CATALOGO = """Catálogo Acadêmico Automático
+
+O que faz: busca turmas da UnB em cache SQLite local (atualizado a partir das páginas públicas do SIGAA, sem login) por nome, código, departamento, professor, semestre, turno, campus e vagas.
+
+Quando usar: para encontrar turmas sem precisar decorar códigos de departamento e enviá-las direto ao monitoramento ou ao Planejador.
+
+Riscos e cuidados: o número de vagas exibido no catálogo é uma fotografia em cache — nunca confunda vagas em cache com disponibilidade confirmada no segundo atual.
+
+Configuração recomendada: atualize apenas os departamentos do seu interesse (ou use o Catálogo Demo para testar offline)."""
+
+TEXTO_AJUDA_PLANEJAMENTO = """Planejamento Acadêmico Integrado
+
+O que faz: cria múltiplos planos de disciplinas (turmas principais, alternativas, obrigatórias, prioridades, professores preferidos/evitados, horários indisponíveis e limite de créditos) e calcula localmente as melhores grades sem choque (otimizador com máscara de bits).
+
+Quando usar: antes do período de matrícula ou rematrícula, para montar Plano A / Plano B e depois enviar as turmas aprovadas direto para a lista de monitoramento com grupos automáticos.
+
+Riscos e cuidados: o planejador roda 100% offline e nunca executa matrículas sozinho. Ao enviar para o motor, mantenha DRY RUN ou Somente Monitoramento até revisar tudo.
+
+Configuração recomendada: sincronize Minha Matrícula antes de otimizar para evitar choques com disciplinas que você já cursa."""
+
+TEXTO_AJUDA_MINHA_MATRICULA = """Minha Matrícula e Grade Semanal
+
+O que faz: sincroniza suas disciplinas reais matriculadas no SIGAA (via HTTPX, sem guardar senha em disco), monta sua grade semanal e destaca conflitos entre matriculadas, planejadas e monitoradas.
+
+Quando usar: sempre antes de planejar novas turmas ou preparar trocas/retiradas.
+
+Riscos e cuidados: o sistema diferencia claramente Matrícula Real Confirmada, Disciplina Planejada, Monitorada, Pendente, Desatualizada e Resultado Incerto. Uma disciplina planejada nunca é tratada como matrícula confirmada."""
+
+TEXTO_AJUDA_OPERACOES_ACADEMICAS = """Operações Acadêmicas (Troca, Retirada e Trancamento)
+
+O que faz: prepara, valida (conflitos, pré/co-requisitos, semestre e calendário) e executa operações acadêmicas com trilha de auditoria e trava de segurança transacional.
+
+Riscos importantes:
+• Retirada: irreversível; o SIGAA permite apenas UMA retirada por matrícula+turma pelo Portal do Discente.
+• Troca de turma: quando feita em duas etapas (retirada + matrícula), há risco real de perder AMBAS as vagas se o destino lotar no intervalo. Nunca ocorre automaticamente sem seu consentimento explícito.
+• Trancamento: recurso EXPERIMENTAL desabilitado por padrão (fluxo ainda não validado no SIGAA real).
+
+Configuração recomendada: mantenha "Simulação (DRY RUN)" ligada até revisar todos os riscos. Em caso de resultado INCERTO após queda de conexão, nunca repita às cegas — confira no SIGAA e use Reconciliar."""
+
+TEXTO_AJUDA_CALENDARIO = """Calendário Acadêmico UnB
+
+O que faz: acompanha o semestre vigente, próximo semestre e janelas oficiais (matrícula regular, rematrícula, extraordinária, retirada e trancamento), detectando novas versões na página pública da SAA e exportando para .ics.
+
+Riscos e cuidados: datas importadas automaticamente vêm marcadas como "não conferidas" e nunca liberam operações irreversíveis por conta própria — revise manualmente e confirme no SIGAA."""
+
+TEXTO_AJUDA_DESEMPENHO = """Desempenho em Tempo Real e Central de Benchmarks
+
+O que faz:
+1. Monitoramento real: mede CPU e RAM do processo SIGAA Sniper separadamente do total do computador, além de threads, workers, conexões, disco e tamanho dos bancos/logs. Nunca inventa números quando uma métrica não é suportada.
+2. Benchmarks controlados: executa baterias reproduzíveis 100% contra um SIGAA simulado local (nunca toca o SIGAA real!) — incluindo inicialização, repouso, parser HTML, concorrência, falhas, expiração de sessão, circuit breaker, SQLite, DRY RUN e comparativo HTTP assíncrono vs síncrono.
+
+Configuração recomendada: use o perfil "Rápido" para checagem ágil e "Padrão" ou "Completo" para comparar versões e exportar CSV/JSON."""
+
+
 def textos_ajuda() -> dict:
     """Todos os textos num único dicionário (formato consumido pela Interface Web)."""
     textos = {f"avancado_{chave}": texto for chave, texto in AJUDA_AVANCADO.items()}
@@ -158,6 +212,10 @@ def textos_ajuda() -> dict:
         "ntfy": TEXTO_AJUDA_NTFY, "alarme": TEXTO_AJUDA_ALARME, "lote": TEXTO_AJUDA_LOTE,
         "grupo": TEXTO_AJUDA_GRUPO, "prioridade": TEXTO_AJUDA_PRIORIDADE,
         "webhook": TEXTO_AJUDA_WEBHOOK, "email": TEXTO_AJUDA_EMAIL,
+        "catalogo": TEXTO_AJUDA_CATALOGO, "planejamento": TEXTO_AJUDA_PLANEJAMENTO,
+        "minha_matricula": TEXTO_AJUDA_MINHA_MATRICULA,
+        "operacoes_academicas": TEXTO_AJUDA_OPERACOES_ACADEMICAS,
+        "calendario": TEXTO_AJUDA_CALENDARIO, "desempenho": TEXTO_AJUDA_DESEMPENHO,
     })
     return textos
 
