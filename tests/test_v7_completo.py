@@ -291,7 +291,17 @@ def test_operacoes_academicas_seguranca_transacional_completa(raiz_temporaria):
     assert op_sim["estado"] == "simulada"
 
     # 8.6 Retirada real recusada pelo SIGAA ("apenas uma retirada")
-    op_ret = ops_mod.preparar_operacao("retirada", "CIC0090", "01", periodo=sem, dry_run=False)
+    snap_real = {
+        "sincronizada": True, "simulada": False, "desatualizada": False, "periodo": sem,
+        "fonte": "sigaa_atestado", "conta_hash": mat_mod.hash_conta("202000001"),
+        "disciplinas": [
+            {"codigo": "CIC0090", "turma": "01", "horario": "24M12"},
+            {"codigo": "MAT0031", "turma": "01", "horario": "35M12"},
+            {"codigo": "FGA0158", "turma": "01", "horario": "24T23"},
+        ],
+        "cumpridas": ["CIC0004", "MAT0025"],
+    }
+    op_ret = ops_mod.preparar_operacao("retirada", "CIC0090", "01", periodo=sem, dry_run=False, snapshot_matricula=snap_real)
 
     def handler_ret_recusada(req: httpx.Request) -> httpx.Response:
         url = str(req.url)
@@ -318,21 +328,31 @@ def test_operacoes_academicas_seguranca_transacional_completa(raiz_temporaria):
     assert res_rec["estado"] == "recusada"
 
     # 8.7 Troca/retirada interrompida após submit -> estado INCERTO + crash recovery nunca reenvia
-    op_crash = ops_mod.preparar_operacao("retirada", "MAT0031", "01", periodo=sem, dry_run=False)
+    op_crash = ops_mod.preparar_operacao("retirada", "MAT0031", "01", periodo=sem, dry_run=False, snapshot_matricula=snap_real)
     ops_mod._atualizar_estado(op_crash["id"], "em_execucao", "Simulando queda abrupta do app")
     qtd_rec = ops_mod.reconciliar_apos_reinicio()
     assert qtd_rec == 1
     op_pos = ops_mod.obter_operacao(op_crash["id"])
     assert op_pos["estado"] == "incerta"
     # Tentar executar novamente uma operação incerta é bloqueado!
-    with pytest.raises(ValueError, match="não pode ser executada"):
-        asyncio.run(ops_mod.executar_operacao(op_crash["id"], confirmado=True))
-    # Reconciliar com snapshot onde MAT0031 já saiu -> concluida
-    rec = ops_mod.reconciliar_operacao(op_crash["id"], snapshot_matricula={"sincronizada": True, "disciplinas": [{"codigo": "CIC0090", "turma": "01"}]})
+    with pytest.raises(ValueError, match="não pode ser"):
+        asyncio.run(ops_mod.executar_operacao(op_crash["id"], confirmado=True, credenciais=CredenciaisSigaa("202000001", "segredo", "52998224725", "01/02/2003")))
+    # Reconciliar com snapshot real onde MAT0031 já saiu -> concluida
+    rec = ops_mod.reconciliar_operacao(
+        op_crash["id"],
+        snapshot_matricula={
+            "sincronizada": True, "simulada": False, "desatualizada": False, "periodo": sem,
+            "fonte": "sigaa_atestado", "conta_hash": mat_mod.hash_conta("202000001"),
+            "disciplinas": [{"codigo": "CIC0090", "turma": "01"}],
+        },
+    )
     assert rec["estado"] == "concluida"
 
     # 8.8 Trancamento experimental fail-closed quando tela indisponível
-    op_tr = ops_mod.preparar_operacao("trancamento", "FGA0158", "01", periodo=sem, dry_run=False, habilitar_trancamento_experimental=True)
+    op_tr = ops_mod.preparar_operacao(
+        "trancamento", "FGA0158", "01", periodo=sem, dry_run=False,
+        habilitar_trancamento_experimental=True, snapshot_matricula=snap_real,
+    )
     res_tr = asyncio.run(ops_mod.executar_operacao(
         op_tr["id"], confirmado=True,
         credenciais=CredenciaisSigaa("202000001", "segredo", "52998224725", "01/02/2003"),

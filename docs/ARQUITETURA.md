@@ -1,8 +1,8 @@
-# Arquitetura — SIGAA Sniper 7.0.0
+# Arquitetura — SIGAA Sniper 7.1.0
 
 ## 1. Visão Geral
 
-O **SIGAA Sniper 7.0.0** preserva integralmente sua arquitetura leve, local e independente em Python (**HTTPX assíncrono + asyncio + BeautifulSoup + SQLite + biblioteca padrão**), sem exigir bancos externos, brokers distribuídos ou automação pesada de navegador.
+O **SIGAA Sniper 7.1.0** preserva integralmente sua arquitetura leve, local e independente em Python (**HTTPX assíncrono + asyncio + BeautifulSoup + SQLite + biblioteca padrão**), sem exigir bancos externos, brokers distribuídos ou automação pesada de navegador. Na versão 7.1.0, consolida a máquina de estados transacional atômica (`BEGIN IMMEDIATE`), o isolamento estrito Demo/DRY RUN/Real (`minha_matricula_demo.json`, `conta_hash`), o `LimitadorTaxaGlobal` compartilhado entre módulos, a otimização SQLite (`idx_leituras_cob`) e a paridade completa entre Web, GUI Tkinter e Terminal.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐

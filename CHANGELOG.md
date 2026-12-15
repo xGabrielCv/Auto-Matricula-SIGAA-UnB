@@ -2,6 +2,28 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [7.1.0] — 2026-12-15
+
+### 🛡️ Correções críticas de segurança transacional e operações acadêmicas
+- **Troca de turmas (`app/core/operacoes_academicas.py`)**: corrigido o fluxo onde `_executar_troca_real()` marcava `concluida` após apenas a retirada da origem. Implementada máquina de estados granular (`planejada`, `aguardando_disponibilidade`, `aguardando_validacao`, `aguardando_confirmacao`, `retirada_autorizada`, `retirada_em_andamento`, `retirada_confirmada`, `destino_pendente`, `destino_em_andamento`, `destino_confirmado`, `concluida`, `parcialmente_concluida`, `simulada`, `recusada`, `cancelada`, `erro_seguro`, `incerta`, `conferencia_manual`). Uma troca **nunca** é marcada como `concluida` sem confirmação efetiva da matrícula no destino; quando apenas a retirada ocorreu, o estado é explicitamente `parcialmente_concluida`.
+- **Proteção contra condições de corrida e operações incompatíveis**: transições atômicas em SQLite (`BEGIN IMMEDIATE` + `UPDATE ... WHERE id = ? AND estado = ?`) impedem execução dupla por cliques simultâneos, threads, interfaces ou processos diferentes, e bloqueiam operações incompatíveis sobre a mesma disciplina no mesmo período.
+- **Revalidação ao vivo e reconciliação segura**: contexto acadêmico revalidado no SIGAA antes de qualquer envio irreversível; `reconciliar_operacao()` exige snapshot real (não-demo), atualizado, do mesmo semestre, mesma conta (`conta_hash`) e não-vazio.
+- **Trancamento completo em simulador**: fluxo completo validado em testes simulados (sucesso, recusa, fora do prazo, falha pós-submit), mantendo a execução real protegida e marcada como experimental/não validada no SIGAA real.
+- **Isolamento estrito Demo / DRY RUN / Real (`app/core/minha_matricula.py`, `app/core/catalogo.py`)**: matrícula demo isolada em `minha_matricula_demo.json` (nunca sobrescreve `minha_matricula.json`), status explícito `simulada`, `conta_hash` por estudante (impede reuso entre contas), bloqueio de operações reais com snapshot demo e `LimitadorTaxaGlobal` compartilhado entre motor, catálogo e operações acadêmicas.
+
+### ⚡ Otimização SQLite e consolidação acadêmica
+- **Regressão SQLite eliminada e revertida (`app/core/historico.py`, `catalogo.py`, `benchmarks.py`)**: diagnóstico com `EXPLAIN QUERY PLAN` e benchmarks no Windows NTFS demonstrou que o modo WAL em conexões curtas adicionava overhead de checkpoint/unmap por leitura (~2×). A migração para `DELETE` + `synchronous=NORMAL` + `temp_store=MEMORY` + índice coberto `idx_leituras_cob(execucao_id, chave, t, vagas)` + remoção de `SELECT *`/`resumo_json` e N+1 em `comparar()` reduziu as 60 leituras analíticas de **73,24 ms (v7.0.0) para 29,27 ms (v7.1.0)** (**-60,0%** vs v7.0.0 e **-39,4%** vs v6.2.0) e as 20 gravações para **56,04 ms** (**-24,9%** vs v6.2.0).
+- **Catálogo (`app/core/catalogo.py`)**: resposta válida do SIGAA indicando 0 turmas agora limpa corretamente registros obsoletos daquele `(departamento, período)`, preservando os demais departamentos.
+- **Planejador (`app/core/planejador.py`)**: `duplicar_plano()`, cancelamento (`cancel_event`), indicador explícito `exata` vs `truncado`/`motivo_truncamento` e eliminação de busca O(N²) em `pontuar()`.
+- **Calendário (`app/core/calendario.py`)**: formatação brasileira compartilhada (`15/03/2027 às 10h`, `15 a 19 de março de 2027`), fuso de Brasília, procedência clara e semestres anteriores marcados como recolhíveis.
+
+### 🎨 UI/UX, Paridade entre Interfaces e Testes
+- **Reformulação visual (Web)**: cards da aba **Desempenho** reestruturados em 3 grupos limpos (SIGAA Sniper, Computador, Motor & Armazenamento) sem texto grudado; gráficos SVG reais de **RAM e CPU** corrigidos (`Graficos.serieTempo`); **Calendário Acadêmico** em formato brasileiro com cards de destaque e semestres anteriores recolhidos; zero violações de CSP inline (`style-src 'self'`).
+- **Paridade completa Web / GUI Tkinter / Terminal**: `app/gui/screens/v7_telas.py` e `app/terminal/menu.py` atualizados com fluxo completo de Catálogo, Planejamento, Minha Matrícula, Operações Acadêmicas, Calendário e Benchmarks + encerramento limpo de threads.
+- **Validação E2E e Benchmarks comparativos**: nova suíte `tests/test_v71_operacoes_e_isolamento.py`, E2E em navegador real (`tests/test_web_e2e_v71.py` via Playwright em 1920×1080, 1366×768, 1280×720 e 480×800), comparativo real de 4 arquiteturas (HTTPX Assíncrono vs HTTP Síncrono vs Playwright vs Selenium) e seção visual de autoria e créditos no `README.md`.
+
+---
+
 ## [7.0.0] — 2026-12-15
 
 ### ✨ Novidades principais

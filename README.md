@@ -1,4 +1,4 @@
-# 🤖 SIGAA Sniper 7.0 — Auto-Matrícula SIGAA (UnB)
+# 🤖 SIGAA Sniper 7.1 — Auto-Matrícula SIGAA (UnB)
 
 <p align="center">
 
@@ -8,12 +8,12 @@ Interface Web • GUI Tkinter • Terminal • Catálogo Automático • Planeja
 
 <br>
 
-[![Version](https://img.shields.io/badge/Version-7.0.0-0EA5E9?style=for-the-badge)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-7.1.0-0EA5E9?style=for-the-badge)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge\&logo=python\&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge\&logo=windows\&logoColor=white)](#-requisitos)
 [![Web](https://img.shields.io/badge/Interface%20Web-recomendada-1D4ED8?style=for-the-badge)](#-interface-web)
 [![GUI](https://img.shields.io/badge/GUI-Tkinter-FFCA28?style=for-the-badge)](#-três-modos-de-uso)
-[![Tests](https://img.shields.io/badge/Tests-267%20passing-2EA44F?style=for-the-badge)](#-testes)
+[![Tests](https://img.shields.io/badge/Tests-276%20passing-2EA44F?style=for-the-badge)](#-testes)
 [![License](https://img.shields.io/badge/License-Open%20Source-blue?style=for-the-badge)](#-licença)
 
 </p>
@@ -81,7 +81,7 @@ Ao abrir o programa, o aviso legal aparece e, depois de aceito, o menu:
 [4] Configurações
 [5] Diagnóstico
 [7] 🎓 Demonstração (SIGAA simulado, sem login — para aprender e testar notificações)
-[8] 🧭 Catálogo, Planejamento, Minha Matrícula & Benchmarks (v7.0)
+[8] 🧭 Catálogo, Planejamento, Minha Matrícula & Benchmarks (v7.1)
 [6] Sair
 ```
 
@@ -180,14 +180,14 @@ A configuração só é salva depois de conferida. Tokens, URLs de webhook e sen
 
 Perfis prontos (nunca ligam a matrícula real), **desfazer alterações**, importar/exportar, lista de departamentos atualizada, **modo demonstração** com um SIGAA simulado para aprender sem conta, tema escuro e tamanho do texto.
 
-### 🧰 Recursos experimentais e maturidade (v7.0.0)
+### 🧰 Recursos experimentais e maturidade (v7.1.0)
 
 | Categoria | Recursos |
 |---|---|
-| **Estável** | Motor HTTPX assíncrono, Catálogo SQLite público, Planejador 105-bit, Minha Matrícula (HTTPX), Calendário UnB + `.ics`, Histórico SQLite WAL, Notificações, DRY RUN, Modo Somente Monitoramento |
-| **Avançada (Ação Irreversível)** | Troca de turma e Retirada de disciplina (começam em DRY RUN, exigem consentimento explícito e nunca reenviam operações interrompidas) |
-| **Simulado** | Modo Demonstração e Central de Benchmarks (100% contra SIGAA simulado local, zero carga no SIGAA real) |
-| **Experimental (Desabilitado por padrão)** | Trancamento de disciplina (fluxo ainda não validado no SIGAA real da UnB) e experimentos legados da aba Experimental (ex.: sincronização NTP) |
+| **Estável** | Motor HTTPX assíncrono, Catálogo SQLite público, Planejador 105-bit (busca exata/aproximada transparente), Minha Matrícula (HTTPX + isolamento Demo/Real por `conta_hash`), Calendário UnB em formato brasileiro + `.ics`, Histórico SQLite otimizado (`idx_leituras_cob`), Notificações, DRY RUN, Modo Somente Monitoramento, Paridade Web / GUI Tkinter / Terminal |
+| **Avançada (Ação Irreversível)** | Troca de turma (máquina de estados granular; nunca marca `concluida` sem confirmar o destino — fluxo assistido marca `parcialmente_concluida`) e Retirada de disciplina (trava rígida de checkbox única, `BEGIN IMMEDIATE`, bloqueio de corridas e operações incompatíveis) |
+| **Simulado** | Modo Demonstração (isolado em `minha_matricula_demo.json`, nunca autoriza operação real) e Central de Benchmarks (100% contra SIGAA simulado local, zero carga no SIGAA real) |
+| **Experimental (Desabilitado por padrão)** | Trancamento de disciplina (fluxo completo validado em simulador, porém execução real ainda não validada contra o SIGAA real da UnB) e experimentos legados da aba Experimental |
 
 ---
 
@@ -297,7 +297,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-A suíte principal tem **267 testes automatizados aprovados** (incluindo migração v6.x→v7.0, segurança transacional, catálogo, otimizador de grade, calendário, benchmarks e API Web), além de testes opcionais no navegador real (`tests/test_web_e2e.py`, que exigem `playwright`). Todos os testes usam um **SIGAA simulado**, sem rede real e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
+A suíte principal tem **276 testes automatizados aprovados** (incluindo segurança transacional, concorrência, isolamento Demo/DRY RUN/Real, troca/retirada/trancamento em simulador, migração v6.x→v7.x, catálogo, otimizador de grade, calendário BR, benchmarks e API Web), além de testes E2E em navegador real (`tests/test_web_e2e_v71.py` via Playwright). Todos os testes usam um **SIGAA simulado**, sem rede real e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
 
 > [!CAUTION]
 > Os testes automatizados **não substituem uma operação real no SIGAA**: login e matrícula com uma conta real e o uso numa janela real de matrícula não fazem parte deles.
@@ -308,10 +308,10 @@ A suíte principal tem **267 testes automatizados aprovados** (incluindo migraç
 
 | Documento | Conteúdo |
 | --- | --- |
-| [`docs/GUIA_DE_USO.md`](docs/GUIA_DE_USO.md) | Guia completo de uso (v7.0.0) |
+| [`docs/GUIA_DE_USO.md`](docs/GUIA_DE_USO.md) | Guia completo de uso (v7.1.0) |
 | [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Credenciais, DPAPI 64-bit, dados guardados e proteções transacionais |
-| [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | Arquitetura da versão 7.0.0 e maturidade das funcionalidades |
-| [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Metodologia de benchmarks e comparação real v6.2.0 vs v7.0.0 |
+| [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | Arquitetura da versão 7.x e maturidade das funcionalidades |
+| [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Metodologia de benchmarks, comparativo v6.2.0 / v7.0.0 / v7.1.0 e 4 arquiteturas |
 | [`docs/MIGRACAO_6_PARA_7.md`](docs/MIGRACAO_6_PARA_7.md) | Migração transparente de configurações e histórico (6.x → 7.0) |
 | [`docs/COMPARATIVO_PROJETOS.md`](docs/COMPARATIVO_PROJETOS.md) | Análise técnica comparativa de 43 projetos públicos + Followw |
 | [`docs/CREDITOS.md`](docs/CREDITOS.md) | Referências conceituais, licenças e créditos |
@@ -331,6 +331,130 @@ Ao relatar um problema, inclua a versão, o modo usado (Web, GUI ou terminal), a
 
 > [!WARNING]
 > Nunca envie senhas, CPF, tokens, cookies ou outros dados pessoais numa issue.
+
+---
+
+# 👥 Autoria, Referências e Créditos
+
+## Desenvolvedor do SIGAA Sniper
+
+<table>
+  <tr>
+    <td colspan="3" width="1200" align="center">
+      <a href="https://github.com/xGabrielCv">
+        <img src="https://github.com/xGabrielCv.png?size=96" width="84" height="84" alt="Avatar de @xGabrielCv">
+        <br>
+        <strong>@xGabrielCv</strong>
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td width="400" align="center">
+      <a href="https://github.com/xGabrielCv/Auto-Matricula-SIGAA-UnB"><strong>Auto-Matricula-SIGAA-UnB</strong></a>
+    </td>
+    <td width="400" align="center">
+      <a href="https://github.com/xGabrielCv/2026-2-Followw"><strong>2026-2-Followw</strong></a>
+    </td>
+    <td width="400" align="center">
+      <a href="https://github.com/xGabrielCv/VagasUnB-Extraordinaria"><strong>VagasUnB-Extraordinaria</strong></a>
+    </td>
+  </tr>
+</table>
+
+## Projetos, referências e agradecimentos
+
+O SIGAA Sniper é um projeto independente desenvolvido por [@xGabrielCv](https://github.com/xGabrielCv), com o objetivo de oferecer uma solução completa, eficiente, segura e acessível para o monitoramento, planejamento, gerenciamento e automação de matrículas acadêmicas no SIGAA.
+
+Ao longo de sua evolução, foram pesquisados, estudados e analisados diversos projetos públicos relacionados ao SIGAA, à matrícula extraordinária, ao monitoramento de vagas e ao planejamento acadêmico, especialmente aqueles desenvolvidos pela comunidade de estudantes da Universidade de Brasília e de outras instituições de ensino.
+
+Esses projetos contribuíram como fontes de conhecimento, inspiração, referências técnicas e análise comparativa, permitindo identificar diferentes abordagens arquiteturais, algoritmos, estratégias de automação, técnicas de otimização, funcionalidades e soluções para problemas semelhantes.
+
+O SIGAA Sniper consolida e aprimora esses aprendizados dentro de uma arquitetura própria, com implementações desenvolvidas especificamente para suas necessidades, preservando seus princípios de eficiência, segurança, privacidade, estabilidade e facilidade de utilização.
+
+Os autores e projetos apresentados nesta seção são reconhecidos pelas ideias, soluções e conhecimentos disponibilizados publicamente. Sua inclusão não implica participação direta no desenvolvimento do SIGAA Sniper, vínculo formal, parceria ou responsabilidade pelo funcionamento desta aplicação.
+
+As referências foram utilizadas para estudo, consulta, inspiração e comparação técnica, respeitando a autoria e as licenças aplicáveis. Nenhum código de projetos externos sem autorização ou licença compatível foi incorporado.
+
+Agradecemos a todos os desenvolvedores que compartilham publicamente seus projetos e conhecimentos, contribuindo para a evolução das ferramentas acadêmicas e para o fortalecimento da comunidade de desenvolvimento de software.
+
+Informações adicionais sobre as referências, licenças, forks e análises realizadas estão disponíveis em:
+
+- [Créditos e referências](docs/CREDITOS.md)
+- [Comparativo de projetos](docs/COMPARATIVO_PROJETOS.md)
+
+**Referências originais do ecossistema UnB MDS (base do Followw):**
+
+<table>
+  <tr>
+    <td width="600" align="center"><a href="https://github.com/unb-mds"><img src="https://github.com/unb-mds.png?size=96" width="72" height="72" alt="Avatar de @unb-mds"><br><strong>@unb-mds</strong></a><br><a href="https://github.com/unb-mds/2026-2-Followw">2026-2-Followw</a> · <a href="https://github.com/unb-mds/2026-02-TambureteiUnB">2026-02-TambureteiUnB</a></td>
+    <td width="600" align="center"><a href="https://matriculazy.vercel.app/"><img src="https://github.com/github.png?size=96" width="72" height="72" alt="MatrículaZy"><br><strong>MatrículaZy</strong></a><br><a href="https://matriculazy.vercel.app/">matriculazy.vercel.app</a></td>
+  </tr>
+</table>
+
+**Projetos públicos da comunidade consultados e analisados (42 repositórios GitHub):**
+
+<table>
+  <tr>
+    <td width="240" align="center"><a href="https://github.com/Mariobsb"><img src="https://github.com/Mariobsb.png?size=96" width="72" height="72" alt="Avatar de Mariobsb"><br><strong>@Mariobsb</strong></a><br><a href="https://github.com/Mariobsb/matricula-unb">matricula-unb</a></td>
+    <td width="240" align="center"><a href="https://github.com/leomichalski"><img src="https://github.com/leomichalski.png?size=96" width="72" height="72" alt="Avatar de leomichalski"><br><strong>@leomichalski</strong></a><br><a href="https://github.com/leomichalski/matriculaAA">matriculaAA</a></td>
+    <td width="240" align="center"><a href="https://github.com/nicolascoqueiro"><img src="https://github.com/nicolascoqueiro.png?size=96" width="72" height="72" alt="Avatar de nicolascoqueiro"><br><strong>@nicolascoqueiro</strong></a><br><a href="https://github.com/nicolascoqueiro/matexunb">matexunb</a></td>
+    <td width="240" align="center"><a href="https://github.com/alc0hen"><img src="https://github.com/alc0hen.png?size=96" width="72" height="72" alt="Avatar de alc0hen"><br><strong>@alc0hen</strong></a><br><a href="https://github.com/alc0hen/boletim_sigaa">boletim_sigaa</a></td>
+    <td width="240" align="center"><a href="https://github.com/MendesLopes"><img src="https://github.com/MendesLopes.png?size=96" width="72" height="72" alt="Avatar de MendesLopes"><br><strong>@MendesLopes</strong></a><br><a href="https://github.com/MendesLopes/sigaa-matricula-unb">sigaa-matricula-unb</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Fabiovieira05"><img src="https://github.com/Fabiovieira05.png?size=96" width="72" height="72" alt="Avatar de Fabiovieira05"><br><strong>@Fabiovieira05</strong></a><br><a href="https://github.com/Fabiovieira05/BOT-extraordinaria">BOT-extraordinaria</a></td>
+    <td align="center"><a href="https://github.com/PedroDP1804"><img src="https://github.com/PedroDP1804.png?size=96" width="72" height="72" alt="Avatar de PedroDP1804"><br><strong>@PedroDP1804</strong></a><br><a href="https://github.com/PedroDP1804/bruma">bruma</a></td>
+    <td align="center"><a href="https://github.com/gdantas04"><img src="https://github.com/gdantas04.png?size=96" width="72" height="72" alt="Avatar de gdantas04"><br><strong>@gdantas04</strong></a><br><a href="https://github.com/gdantas04/Matricula-Automatica">Matricula-Automatica</a></td>
+    <td align="center"><a href="https://github.com/romuloreisdev"><img src="https://github.com/romuloreisdev.png?size=96" width="72" height="72" alt="Avatar de romuloreisdev"><br><strong>@romuloreisdev</strong></a><br><a href="https://github.com/romuloreisdev/bot-matricula-sigaa">bot-matricula-sigaa</a></td>
+    <td align="center"><a href="https://github.com/RafaBonach"><img src="https://github.com/RafaBonach.png?size=96" width="72" height="72" alt="Avatar de RafaBonach"><br><strong>@RafaBonach</strong></a><br><a href="https://github.com/RafaBonach/bot-matricula-sigaa">bot-matricula-sigaa</a> <sub>(fork)</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/IgorJustino"><img src="https://github.com/IgorJustino.png?size=96" width="72" height="72" alt="Avatar de IgorJustino"><br><strong>@IgorJustino</strong></a><br><a href="https://github.com/IgorJustino/Auto-Matricula-SIGAA-UnB">Auto-Matricula-SIGAA-UnB</a> <sub>(fork)</sub></td>
+    <td align="center"><a href="https://github.com/Johnnywbs"><img src="https://github.com/Johnnywbs.png?size=96" width="72" height="72" alt="Avatar de Johnnywbs"><br><strong>@Johnnywbs</strong></a><br><a href="https://github.com/Johnnywbs/Pega-Materia">Pega-Materia</a></td>
+    <td align="center"><a href="https://github.com/bot-do-jao"><img src="https://github.com/bot-do-jao.png?size=96" width="72" height="72" alt="Avatar de bot-do-jao"><br><strong>@bot-do-jao</strong></a><br><a href="https://github.com/bot-do-jao/bot-sigaa-vigia">bot-sigaa-vigia</a></td>
+    <td align="center"><a href="https://github.com/lgkpba"><img src="https://github.com/lgkpba.png?size=96" width="72" height="72" alt="Avatar de lgkpba"><br><strong>@lgkpba</strong></a><br><a href="https://github.com/lgkpba/bot_sigaa">bot_sigaa</a></td>
+    <td align="center"><a href="https://github.com/Eduardarodriribe"><img src="https://github.com/Eduardarodriribe.png?size=96" width="72" height="72" alt="Avatar de Eduardarodriribe"><br><strong>@Eduardarodriribe</strong></a><br><a href="https://github.com/Eduardarodriribe/sigaa-bot.v2">sigaa-bot.v2</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Arthur061"><img src="https://github.com/Arthur061.png?size=96" width="72" height="72" alt="Avatar de Arthur061"><br><strong>@Arthur061</strong></a><br><a href="https://github.com/Arthur061/sigaa-bot.v2">sigaa-bot.v2</a></td>
+    <td align="center"><a href="https://github.com/Leanddro13"><img src="https://github.com/Leanddro13.png?size=96" width="72" height="72" alt="Avatar de Leanddro13"><br><strong>@Leanddro13</strong></a><br><a href="https://github.com/Leanddro13/vaga-extraordinaria">vaga-extraordinaria</a></td>
+    <td align="center"><a href="https://github.com/marcusmartinss"><img src="https://github.com/marcusmartinss.png?size=96" width="72" height="72" alt="Avatar de marcusmartinss"><br><strong>@marcusmartinss</strong></a><br><a href="https://github.com/marcusmartinss/vaga-extraordinaria">vaga-extraordinaria</a> <sub>(fork)</sub></td>
+    <td align="center"><a href="https://github.com/yanrdgs-dev"><img src="https://github.com/yanrdgs-dev.png?size=96" width="72" height="72" alt="Avatar de yanrdgs-dev"><br><strong>@yanrdgs-dev</strong></a><br><a href="https://github.com/yanrdgs-dev/vaga-extraordinaria">vaga-extraordinaria</a> <sub>(fork)</sub></td>
+    <td align="center"><a href="https://github.com/ciriatico"><img src="https://github.com/ciriatico.png?size=96" width="72" height="72" alt="Avatar de ciriatico"><br><strong>@ciriatico</strong></a><br><a href="https://github.com/ciriatico/EasySIGAA">EasySIGAA</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/CesarL3gal"><img src="https://github.com/CesarL3gal.png?size=96" width="72" height="72" alt="Avatar de CesarL3gal"><br><strong>@CesarL3gal</strong></a><br><a href="https://github.com/CesarL3gal/WebScraping-ChecarVagasSigaa">WebScraping-ChecarVagasSigaa</a></td>
+    <td align="center"><a href="https://github.com/kaioenzo"><img src="https://github.com/kaioenzo.png?size=96" width="72" height="72" alt="Avatar de kaioenzo"><br><strong>@kaioenzo</strong></a><br><a href="https://github.com/kaioenzo/bot-sigaa">bot-sigaa</a></td>
+    <td align="center"><a href="https://github.com/natanalmeida03"><img src="https://github.com/natanalmeida03.png?size=96" width="72" height="72" alt="Avatar de natanalmeida03"><br><strong>@natanalmeida03</strong></a><br><a href="https://github.com/natanalmeida03/bot-sigaa">bot-sigaa</a> <sub>(fork)</sub></td>
+    <td align="center"><a href="https://github.com/arthrbd"><img src="https://github.com/arthrbd.png?size=96" width="72" height="72" alt="Avatar de arthrbd"><br><strong>@arthrbd</strong></a><br><a href="https://github.com/arthrbd/sigaaScript">sigaaScript</a></td>
+    <td align="center"><a href="https://github.com/caefleury"><img src="https://github.com/caefleury.png?size=96" width="72" height="72" alt="Avatar de caefleury"><br><strong>@caefleury</strong></a><br><a href="https://github.com/caefleury/sigaa-web-scraping">sigaa-web-scraping</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/arthurxsz"><img src="https://github.com/arthurxsz.png?size=96" width="72" height="72" alt="Avatar de arthurxsz"><br><strong>@arthurxsz</strong></a><br><a href="https://github.com/arthurxsz/sigaa-me">sigaa-me</a></td>
+    <td align="center"><a href="https://github.com/GeovaneSchmitz"><img src="https://github.com/GeovaneSchmitz.png?size=96" width="72" height="72" alt="Avatar de GeovaneSchmitz"><br><strong>@GeovaneSchmitz</strong></a><br><a href="https://github.com/GeovaneSchmitz/sigaa-api">sigaa-api</a></td>
+    <td align="center"><a href="https://github.com/caioalcarria"><img src="https://github.com/caioalcarria.png?size=96" width="72" height="72" alt="Avatar de caioalcarria"><br><strong>@caioalcarria</strong></a><br><a href="https://github.com/caioalcarria/sigaa-ufba-api">sigaa-ufba-api</a></td>
+    <td align="center"><a href="https://github.com/ic-ufba"><img src="https://github.com/ic-ufba.png?size=96" width="72" height="72" alt="Avatar de ic-ufba"><br><strong>@ic-ufba</strong></a><br><a href="https://github.com/ic-ufba/sigaa-ufba-api">sigaa-ufba-api</a> <sub>(fork)</sub></td>
+    <td align="center"><a href="https://github.com/renatobbarros"><img src="https://github.com/renatobbarros.png?size=96" width="72" height="72" alt="Avatar de renatobbarros"><br><strong>@renatobbarros</strong></a><br><a href="https://github.com/renatobbarros/sigaa-api-UFRPE">sigaa-api-UFRPE</a> <sub>(fork)</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/PhyBruno"><img src="https://github.com/PhyBruno.png?size=96" width="72" height="72" alt="Avatar de PhyBruno"><br><strong>@PhyBruno</strong></a><br><a href="https://github.com/PhyBruno/sigaa-api">sigaa-api</a> <sub>(fork)</sub></td>
+    <td align="center"><a href="https://github.com/PucaVaz"><img src="https://github.com/PucaVaz.png?size=96" width="72" height="72" alt="Avatar de PucaVaz"><br><strong>@PucaVaz</strong></a><br><a href="https://github.com/PucaVaz/sigaa-tools">sigaa-tools</a></td>
+    <td align="center"><a href="https://github.com/rubensmatosjr"><img src="https://github.com/rubensmatosjr.png?size=96" width="72" height="72" alt="Avatar de rubensmatosjr"><br><strong>@rubensmatosjr</strong></a><br><a href="https://github.com/rubensmatosjr/sigscraping">sigscraping</a></td>
+    <td align="center"><a href="https://github.com/julioCROS"><img src="https://github.com/julioCROS.png?size=96" width="72" height="72" alt="Avatar de julioCROS"><br><strong>@julioCROS</strong></a><br><a href="https://github.com/julioCROS/Hakki-Extension">Hakki-Extension</a></td>
+    <td align="center"><a href="https://github.com/PedroLarchert"><img src="https://github.com/PedroLarchert.png?size=96" width="72" height="72" alt="Avatar de PedroLarchert"><br><strong>@PedroLarchert</strong></a><br><a href="https://github.com/PedroLarchert/Sigaa-Matricula">Sigaa-Matricula</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/UFRBuild"><img src="https://github.com/UFRBuild.png?size=96" width="72" height="72" alt="Avatar de UFRBuild"><br><strong>@UFRBuild</strong></a><br><a href="https://github.com/UFRBuild/SIGAAGrid">SIGAAGrid</a></td>
+    <td align="center"><a href="https://github.com/RecodeJr"><img src="https://github.com/RecodeJr.png?size=96" width="72" height="72" alt="Avatar de RecodeJr"><br><strong>@RecodeJr</strong></a><br><a href="https://github.com/RecodeJr/SIGAAGrid">SIGAAGrid</a> <sub>(fork)</sub></td>
+    <td align="center"><a href="https://github.com/chances190"><img src="https://github.com/chances190.png?size=96" width="72" height="72" alt="Avatar de chances190"><br><strong>@chances190</strong></a><br><a href="https://github.com/chances190/planner-matricula-cin">planner-matricula-cin</a></td>
+    <td align="center"><a href="https://github.com/IanfvBR"><img src="https://github.com/IanfvBR.png?size=96" width="72" height="72" alt="Avatar de IanfvBR"><br><strong>@IanfvBR</strong></a><br><a href="https://github.com/IanfvBR/SIGAA-sinalizador-de-conflitos">SIGAA-sinalizador-de-conflitos</a></td>
+    <td align="center"><a href="https://github.com/RubsNeto"><img src="https://github.com/RubsNeto.png?size=96" width="72" height="72" alt="Avatar de RubsNeto"><br><strong>@RubsNeto</strong></a><br><a href="https://github.com/RubsNeto/SigaaUI">SigaaUI</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Kelvin-de-Oliveira"><img src="https://github.com/Kelvin-de-Oliveira.png?size=96" width="72" height="72" alt="Avatar de Kelvin-de-Oliveira"><br><strong>@Kelvin-de-Oliveira</strong></a><br><a href="https://github.com/Kelvin-de-Oliveira/matricula-sigaa-react">matricula-sigaa-react</a></td>
+    <td align="center"><a href="https://github.com/orobsonpurificacao"><img src="https://github.com/orobsonpurificacao.png?size=96" width="72" height="72" alt="Avatar de orobsonpurificacao"><br><strong>@orobsonpurificacao</strong></a><br><a href="https://github.com/orobsonpurificacao/Matricula-Medicina-turma267">Matricula-Medicina-turma267</a></td>
+  </tr>
+</table>
 
 ---
 
