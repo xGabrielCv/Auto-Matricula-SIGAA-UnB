@@ -59,8 +59,9 @@ def app_gui(monkeypatch):
 
 
 def test_todas_as_telas_constroem(app_gui):
-    esperadas = {"execucao", "dashboard", "logs", "historico", "credenciais", "disciplinas", "notificacoes",
-                 "avancado", "diagnostico", "experimental", "ajuda", "sobre"}
+    esperadas = {"execucao", "dashboard", "catalogo", "planejamento", "minha-matricula", "logs", "historico",
+                 "desempenho", "credenciais", "disciplinas", "notificacoes", "avancado", "diagnostico",
+                 "experimental", "ajuda", "sobre"}
     assert set(app_gui._telas) == esperadas
     for nome in esperadas:
         app_gui._mostrar(nome)

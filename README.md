@@ -1,18 +1,19 @@
-# 🤖 SIGAA Sniper — Auto-Matrícula SIGAA (UnB)
+# 🤖 SIGAA Sniper 7.0 — Auto-Matrícula SIGAA (UnB)
 
 <p align="center">
 
-**Automação, monitoramento e gerenciamento de matrícula no SIGAA da UnB**
+**Automação, monitoramento, catálogo, planejamento e gerenciamento de matrícula no SIGAA da UnB**
 
-Interface Web • Interface gráfica • Terminal • Dashboard • Monitoramento • Notificações • DRY RUN • Diagnóstico
+Interface Web • GUI Tkinter • Terminal • Catálogo Automático • Planejador 105-bit • Minha Matrícula • Operações Transacionais • Desempenho & Benchmarks • DRY RUN
 
 <br>
 
+[![Version](https://img.shields.io/badge/Version-7.0.0-0EA5E9?style=for-the-badge)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge\&logo=python\&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge\&logo=windows\&logoColor=white)](#-requisitos)
 [![Web](https://img.shields.io/badge/Interface%20Web-recomendada-1D4ED8?style=for-the-badge)](#-interface-web)
 [![GUI](https://img.shields.io/badge/GUI-Tkinter-FFCA28?style=for-the-badge)](#-três-modos-de-uso)
-[![Tests](https://img.shields.io/badge/Tests-260%20passing-2EA44F?style=for-the-badge)](#-testes)
+[![Tests](https://img.shields.io/badge/Tests-267%20passing-2EA44F?style=for-the-badge)](#-testes)
 [![License](https://img.shields.io/badge/License-Open%20Source-blue?style=for-the-badge)](#-licença)
 
 </p>
@@ -42,11 +43,12 @@ Interface Web • Interface gráfica • Terminal • Dashboard • Monitorament
 O **SIGAA Sniper** acompanha as turmas que você escolher no SIGAA da UnB e avisa quando surge uma vaga — ou, se você quiser, tenta a matrícula sozinho. Tudo roda **no seu computador**: suas credenciais não vão para nenhum servidor além do próprio SIGAA.
 
 * 🌐 Interface Web local (modo recomendado), 🖥️ interface gráfica e 💻 terminal;
-* 🧭 configuração inicial guiada, passo a passo;
-* 📊 dashboard ao vivo e 🗂️ histórico das execuções;
-* 👀 somente monitoramento, 🧪 DRY RUN (teste sem matricular) e 📝 matrícula automática;
-* 🔔 avisos por Telegram, ntfy, alarme sonoro, Windows, Webhook e e-mail;
-* 🩺 diagnóstico e 📋 central de logs, com dados pessoais sempre mascarados.
+* 🔎 **Catálogo acadêmico automático** (cache SQLite de fontes públicas, busca inteligente, modo offline);
+* 🗓️ **Planejamento acadêmico integrado** com otimizador local de grades (bitmask 105-bit, pré/co-requisitos e integração direta ao motor);
+* 🎓 **Minha Matrícula** com sincronização real via HTTPX, grade semanal, detecção de conflitos e **Calendário Acadêmico UnB** (`.ics`);
+* 🔄 **Operações acadêmicas transacionais** (troca de turma, retirada com trava única e trancamento **experimental** desabilitado por padrão);
+* ⚡ **Desempenho em tempo real & Central de Benchmarks** (medição real processo vs PC e 13 cenários contra SIGAA simulado local);
+* 🧭 configuração inicial guiada, 📊 dashboard ao vivo, 🗂️ histórico SQLite WAL, 👀 somente monitoramento, 🧪 DRY RUN, 🔔 notificações e 🩺 diagnóstico mascarado.
 
 ---
 
@@ -78,6 +80,8 @@ Ao abrir o programa, o aviso legal aparece e, depois de aceito, o menu:
 [3] Somente monitoramento
 [4] Configurações
 [5] Diagnóstico
+[7] 🎓 Demonstração (SIGAA simulado, sem login — para aprender e testar notificações)
+[8] 🧭 Catálogo, Planejamento, Minha Matrícula & Benchmarks (v7.0)
 [6] Sair
 ```
 
@@ -176,9 +180,14 @@ A configuração só é salva depois de conferida. Tokens, URLs de webhook e sen
 
 Perfis prontos (nunca ligam a matrícula real), **desfazer alterações**, importar/exportar, lista de departamentos atualizada, **modo demonstração** com um SIGAA simulado para aprender sem conta, tema escuro e tamanho do texto.
 
-### 🧰 Recursos experimentais
+### 🧰 Recursos experimentais e maturidade (v7.0.0)
 
-Ficam numa área **Experimental** separada (sincronização de relógio por NTP, entre outros), para não afetar a execução normal. Podem exigir dependências extras.
+| Categoria | Recursos |
+|---|---|
+| **Estável** | Motor HTTPX assíncrono, Catálogo SQLite público, Planejador 105-bit, Minha Matrícula (HTTPX), Calendário UnB + `.ics`, Histórico SQLite WAL, Notificações, DRY RUN, Modo Somente Monitoramento |
+| **Avançada (Ação Irreversível)** | Troca de turma e Retirada de disciplina (começam em DRY RUN, exigem consentimento explícito e nunca reenviam operações interrompidas) |
+| **Simulado** | Modo Demonstração e Central de Benchmarks (100% contra SIGAA simulado local, zero carga no SIGAA real) |
+| **Experimental (Desabilitado por padrão)** | Trancamento de disciplina (fluxo ainda não validado no SIGAA real da UnB) e experimentos legados da aba Experimental (ex.: sincronização NTP) |
 
 ---
 
@@ -288,7 +297,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-A suíte principal tem **250 testes**, e há mais **10 testes no navegador real** (`tests/test_web_e2e.py`, que exigem `playwright`) — todos aprovados. Os testes usam um **SIGAA simulado**, sem rede e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
+A suíte principal tem **267 testes automatizados aprovados** (incluindo migração v6.x→v7.0, segurança transacional, catálogo, otimizador de grade, calendário, benchmarks e API Web), além de testes opcionais no navegador real (`tests/test_web_e2e.py`, que exigem `playwright`). Todos os testes usam um **SIGAA simulado**, sem rede real e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
 
 > [!CAUTION]
 > Os testes automatizados **não substituem uma operação real no SIGAA**: login e matrícula com uma conta real e o uso numa janela real de matrícula não fazem parte deles.
@@ -299,10 +308,16 @@ A suíte principal tem **250 testes**, e há mais **10 testes no navegador real*
 
 | Documento | Conteúdo |
 | --- | --- |
-| [`docs/GUIA_DE_USO.md`](docs/GUIA_DE_USO.md) | Guia completo de uso |
-| [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Credenciais, dados guardados e segurança da Interface Web |
+| [`docs/GUIA_DE_USO.md`](docs/GUIA_DE_USO.md) | Guia completo de uso (v7.0.0) |
+| [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Credenciais, DPAPI 64-bit, dados guardados e proteções transacionais |
+| [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | Arquitetura da versão 7.0.0 e maturidade das funcionalidades |
+| [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Metodologia de benchmarks e comparação real v6.2.0 vs v7.0.0 |
+| [`docs/MIGRACAO_6_PARA_7.md`](docs/MIGRACAO_6_PARA_7.md) | Migração transparente de configurações e histórico (6.x → 7.0) |
+| [`docs/COMPARATIVO_PROJETOS.md`](docs/COMPARATIVO_PROJETOS.md) | Análise técnica comparativa de 43 projetos públicos + Followw |
+| [`docs/CREDITOS.md`](docs/CREDITOS.md) | Referências conceituais, licenças e créditos |
+| [`CHANGELOG.md`](CHANGELOG.md) | Histórico de versões |
 
-Os dois também aparecem na tela **Ajuda** do programa.
+`GUIA_DE_USO.md` e `SEGURANCA.md` também aparecem offline na tela **Ajuda** do programa.
 
 ---
 

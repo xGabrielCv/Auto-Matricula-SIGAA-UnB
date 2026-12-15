@@ -1,0 +1,55 @@
+# Arquitetura — SIGAA Sniper 7.0.0
+
+## 1. Visão Geral
+
+O **SIGAA Sniper 7.0.0** preserva integralmente sua arquitetura leve, local e independente em Python (**HTTPX assíncrono + asyncio + BeautifulSoup + SQLite + biblioteca padrão**), sem exigir bancos externos, brokers distribuídos ou automação pesada de navegador.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│                   Três Interfaces (Mesmo Núcleo Compartilhado)             │
+│   🌐 Interface Web (http.server + SPA)  |  🖥️ GUI Tkinter  |  ⌨️ Terminal │
+└───────────────────────────────┬────────────────────────────────────────────┘
+                                │
+                 ┌──────────────▼──────────────┐
+                 │  BarramentoEventos (local)  │  (dedup + isolamento)
+                 └──────────────┬──────────────┘
+ ┌──────────────┬───────────────┼───────────────┬──────────────┬─────────────┐
+ ▼              ▼               ▼               ▼              ▼             ▼
+Catálogo    Planejador    Minha Matrícula   Operações     Motor HTTPX   Benchmarks &
+(SQLite)    (Bitmask      (Snapshot +       Acadêmicas    (Workers +    Recursos
+Público     105-bit +     Grade Semanal +   (SQLite WAL   Disjuntor +   (Win32 API +
+sem login   MRV + B&B)    Conflitos)        Transacional) Token Bucket) SIGAA Sim.)
+ └──────────────┴───────────────┴───────────────┴──────────────┴─────────────┘
+                                │
+                 ┌──────────────▼──────────────┐
+                 │  SessaoPublica / Autenticada│  (HTTPX + SSLContext cache)
+                 │  Proteção + Cofre DPAPI     │  (Credenciais só em memória)
+                 └─────────────────────────────┘
+```
+
+## 2. Módulos Principais (`app/core/`)
+
+| Camada | Módulos | Responsabilidade |
+|---|---|---|
+| **Motor de Automação** | `engine.py`, `runner.py`, `factory.py`, `protecao.py`, `regras.py`, `relogio.py` | Workers assíncronos HTTPX, parser híbrido, dupla trava DRY RUN, supervisor, disjuntor, token bucket, Retry-After, encerramento gracioso. |
+| **Sessão HTTPX** | `sigaa_session.py` | `SessaoPublicaSigaa` (warm-up `/public/home.jsf` + reuso de `ViewState`), `SessaoAutenticadaSigaa` (CAS + JSF `jscook_action`) e `SSLContext` compartilhado. |
+| **Eventos** | `eventos.py` | `BarramentoEventos` thread-safe com deduplicação por janela e isolamento de falhas por assinante. |
+| **Domínio Acadêmico** | `horarios.py`, `requisitos.py`, `departamentos.py` | Tabela oficial de horários da UnB com **bitmask 105-bit** (O(1) para choques, janelas e dias), parser booleano `E`/`OU`/DNF de pré/co-requisitos e cache de departamentos por `mtime`. |
+| **Catálogo & Matrícula** | `catalogo.py`, `minha_matricula.py`, `calendario.py` | Catálogo SQLite WAL de fontes públicas, sincronização real de Minha Matrícula com 6 estados explícitos e calendário UnB com SAA + `.ics`. |
+| **Planejamento** | `planejador.py` | Múltiplos planos, otimizador local (bitmask + MRV + branch-and-bound) e conversão segura para tarefas do motor. |
+| **Operações Transacionais** | `operacoes_academicas.py` | Máquina de estados SQLite WAL para troca, retirada e trancamento (experimental), idempotência, limiar de irreversibilidade (`incerta`) e crash recovery sem reenvio automático. |
+| **Desempenho & Telemetria** | `resource_monitor.py`, `benchmarks.py`, `telemetria.py`, `historico.py`, `alertas.py` | Medição real app vs sistema (Win32 ctypes), 12+ benchmarks contra SIGAA simulado, rollup de telemetria >1h e histórico SQLite WAL. |
+| **Segurança & Config** | `config.py`, `credentials.py`, `cofre.py`, `suporte.py`, `auditoria.py`, `validadores.py`, `seguranca_config.py`, `disclaimer.py` | Migração versionada v3→v4, credenciais em memória, DPAPI 64-bit seguro, mascaramento PII, trilha de auditoria JSONL. |
+
+## 3. Maturidade das Funcionalidades (Transparência)
+
+| Funcionalidade | Estado | Observação |
+|---|---|---|
+| Motor de monitoramento & matrícula extraordinária (HTTPX) | **Estável** | Preservado da v6.2.0 com correções de concorrência e graceful shutdown. |
+| Catálogo acadêmico local (cache SQLite + busca + filtros) | **Estável** | Atualização via portal público do SIGAA (sem login) + modo offline/demo. |
+| Planejador + otimizador 105-bit + integração ao motor | **Estável** | 100% local e determinístico; nunca inicia execução sem autorização. |
+| Minha Matrícula + grade semanal + conflitos | **Estável / Dependente de HTML do SIGAA** | Sincronização via HTTPX testada com fixtures reais da UnB; fallback automático para o portal. |
+| Calendário Acadêmico UnB + exportação `.ics` | **Estável** | Atualizações automáticas exigem revisão manual (`conferido=True`). |
+| Central de Benchmarks & Monitoramento de Recursos | **Estável (Simulado)** | 100% contra SIGAA simulado local; medições de processo/sistema reais via API Win32. |
+| Troca de turma e Retirada de disciplina | **Avançada / Ação Irreversível** | DRY RUN padrão + confirmação explícita obrigatória + limiar `incerta`. Recomenda-se validar primeiro em DRY RUN. |
+| Trancamento de disciplina | **Experimental (Desabilitado por padrão)** | Fluxo ainda não validado no SIGAA real da UnB; permanece fail-closed e bloqueado até ativação consciente. |

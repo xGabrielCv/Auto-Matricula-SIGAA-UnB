@@ -25,6 +25,20 @@ Isso vale também para a configuração inicial guiada: o que você digita nas e
 | `data/relatorios/*.json` | resumo de cada execução: duração, modo, resultado de cada disciplina, contagens de buscas/vagas/erros, configuração de desempenho usada (os 50 mais recentes) | Não — só códigos de disciplina e contagens. |
 | `logs/debug_*.html` | páginas HTML capturadas quando uma página do SIGAA não vem como esperado, para diagnóstico | Gravadas **já mascaradas**: matrícula, CPF, data de nascimento, senha, e-mail, valores de todos os campos de formulário e o bloco com o seu nome viram `***`. Se o mascaramento falhar, a página não é gravada. Um nome que apareça solto em outro ponto da página pode escapar — por isso confira antes de compartilhar. Apagadas automaticamente após alguns dias. |
 | `data/exportacoes/*.zip` | pacotes de suporte gerados por você (Diagnóstico → Pacote de suporte) | Não contêm senha, CPF, nascimento nem tokens; eventos e páginas vão mascarados. |
+| `data/catalogo.db` | cache SQLite do catálogo público de turmas da UnB (v7.0) | Não — apenas dados públicos de turmas (sem login). |
+| `data/minha_matricula.json` | snapshot local das disciplinas matriculadas (sem senha/CPF) (v7.0) | Dados acadêmicos locais — não compartilhe; nunca contém credenciais. |
+| `data/operacoes_academicas.db` | máquina de estados e auditoria de trocas/retiradas/trancamentos (v7.0) | Não contém credenciais; preserva proteção contra reenvio automático após queda (`incerta`). |
+| `data/calendario.json` e `data/benchmarks.db` | cache do calendário SAA/UnB e histórico local de benchmarks (v7.0) | Não — apenas datas acadêmicas e métricas técnicas locais. |
+| `config/planos.json` | planos de grade criados no Planejador (v7.0) | Não — importações com chaves de credenciais escondidas são recusadas automaticamente. |
+
+## Proteções Transacionais de Operações Acadêmicas (v7.0)
+
+- **DRY RUN / Simulação por padrão:** trocas, retiradas e trancamentos começam em simulação e exigem consentimento explícito (`409 precisa_confirmar`).
+- **Trava de checkbox única:** na retirada, o sistema exige exatamente 1 correspondência de código+turma e aborta se houver qualquer ambiguidade.
+- **Limiar de irreversibilidade (`incerta`):** falhas após a submissão final ou encerramentos abruptos do aplicativo marcam a operação como **incerta** e **jamais a reenviam automaticamente** ao reabrir.
+- **Trancamento experimental desabilitado por padrão:** permanece bloqueado e fail-closed até validação completa no SIGAA real.
+- **Download de logs redigido:** a rota `/api/logs/arquivo` aplica mascaramento de dados pessoais antes de entregar o arquivo.
+- **DPAPI 64-bit corrigido:** chamadas nativas do cofre do Windows declaram explicitamente `argtypes`/`restype` para segurança de ponteiros em Windows 64 bits.
 
 ## Interface Web: por que ela é segura de usar
 

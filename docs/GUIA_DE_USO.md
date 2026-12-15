@@ -247,6 +247,23 @@ Para atualizar, basta substituir os arquivos do programa por uma versão nova, m
 
 **Conferir se o executável é o legítimo:** a tela **Sobre** mostra a impressão digital (SHA-256) do executável em uso. Compare com o arquivo `SHA256SUMS.txt` que acompanha o pacote (ou gere no Windows com `certutil -hashfile SIGAA-Sniper.exe SHA256`). Se forem diferentes, não use esse arquivo.
 
+## Novidades da Versão 7.0.0
+
+### 🔎 Catálogo Acadêmico Automático
+Pesquise turmas da UnB por nome, código (mesmo sem zeros à esquerda, como `cic4` para `CIC0004`), departamento, professor, semestre, turno, campus e local — sem precisar decorar códigos. A atualização usa apenas páginas públicas do SIGAA (sem login), salva em cache local (`data/catalogo.db`) e funciona offline. **Importante:** as vagas do catálogo são uma fotografia em cache — para disponibilidade em tempo real, use o monitoramento.
+
+### 🗓️ Planejamento Acadêmico Integrado
+Crie múltiplos planos de matrícula (`Plano A`, `Plano B`...), marque disciplinas obrigatórias, turmas principais/alternativas, prioridades, professores preferidos/evitados, horários indisponíveis e limite de créditos. O otimizador local (máscara de bits de 105 bits) calcula combinações sem choque instantaneamente sem consultar o SIGAA, valida pré-requisitos/co-requisitos e envia o plano aprovado para o monitoramento em **Somente Monitoramento / DRY RUN**.
+
+### 🎓 Minha Matrícula, Operações Acadêmicas e Calendário UnB
+- **Minha Matrícula:** sincronize sua matrícula real (via HTTPX, sem salvar senha), visualize a grade semanal consolidada e identifique choques entre disciplinas confirmadas, planejadas e monitoradas.
+- **Troca e Retirada:** prepare e valide antes de agir (semestre, choques, pré/co-requisitos, calendário e regra de apenas 1 retirada por turma no portal). Tudo começa em **Simulação (DRY RUN)** e exige confirmação explícita. Se ocorrer falha após o envio final, o estado fica **INCERTO** — nunca repita às cegas; confira no SIGAA e use **Reconciliar**.
+- **Trancamento (EXPERIMENTAL):** desabilitado por padrão, pois ainda não foi validado no SIGAA real da UnB.
+- **Calendário Acadêmico:** acompanhe semestre vigente, próximo semestre e janelas oficiais da SAA/UnB, revise manualmente as datas e exporte para `.ics`.
+
+### ⚡ Desempenho em Tempo Real e Central de Benchmarks
+Acompanhe CPU, RAM, crescimento de memória, threads, workers, disco e tamanho de bancos/logs do SIGAA Sniper separadamente do restante do computador, e execute baterias controladas de benchmarks **100% contra SIGAA simulado local** com comparação contra a baseline v6.2.0 e exportação CSV/JSON.
+
 ## Segurança
 
 Veja o guia separado: `SEGURANCA.md` (também disponível na aba Ajuda → Segurança e privacidade da interface).
