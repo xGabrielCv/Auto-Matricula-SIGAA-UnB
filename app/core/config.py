@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import threading
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -24,7 +25,8 @@ ARQUIVO_SETTINGS = "settings.json"
 ARQUIVO_DISCIPLINAS = "disciplinas.json"
 ARQUIVO_SEGREDOS_NOTIFICACAO = "notificacoes.secrets.json"  # opt-in, ver salvar_segredos_notificacao()
 
-VERSAO_CONFIG = 3  # v1->v2: adiciona "urls" e "debug". v2->v3: remove "headless" (nunca era lido em lugar nenhum — seção 33)
+VERSAO_CONFIG = 4  # v1->v2: urls/debug; v2->v3: remove headless; v3->v4: v7.0 (catalogo, academico, planejador, calendario, desempenho)
+_LOCK_ARQUIVO = threading.RLock()
 
 # Mesmos valores padrão hardcoded em app/core/engine.py (URLS_PADRAO) — duplicados aqui de
 # propósito para settings.json não depender de importar o módulo do motor só por isso.
@@ -107,6 +109,21 @@ PADROES_SETTINGS: Dict[str, Any] = {
             # Fase 6 (070): minutos sem interação (e sem execução) até apagar as credenciais
             # da memória e exigir o link de novo. 0 = nunca expira.
             "expirar_inatividade_min": 0},
+    # v7.0 — novas áreas (mantidas no topo para preservar compatibilidade com v6.x):
+    "catalogo": {"ttl_horas": 24, "semestre_alvo": "", "apenas_fontes_publicas": True},
+    "academico": {
+        "habilitar_trancamento_experimental": False,
+        "confirmacao_dupla_obrigatoria": True,
+        "modo_simulacao_operacoes": True,
+    },
+    "planejador": {
+        "max_creditos": 32,
+        "minimizar_dias": True,
+        "minimizar_janelas": True,
+        "respeitar_prerequisitos": True,
+    },
+    "calendario": {"fonte_saa": True, "notificar_mudancas": True},
+    "desempenho": {"dias_retencao_benchmarks": 90, "coletar_recursos_ao_vivo": True},
 }
 
 
@@ -133,24 +150,34 @@ def _ler_json(caminho: str, padrao: Any) -> Any:
 
 
 def _escrever_json(caminho: str, dados: Any) -> None:
-    tmp = caminho + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(dados, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, caminho)  # escrita atômica: nunca deixa o arquivo pela metade
+    with _LOCK_ARQUIVO:
+        tmp = f"{caminho}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, caminho)  # escrita atômica: nunca deixa o arquivo pela metade
+
+
+def _migrar_bruto(bruto: Dict[str, Any], versao_origem: Optional[int]) -> Dict[str, Any]:
+    """Migração idempotente e segura entre versões de settings.json (v1/v2/v3 -> v4)."""
+    dados = copy.deepcopy(bruto) if isinstance(bruto, dict) else {}
+    # v2 -> v3: remove chave obsoleta `headless` que sobrevivia ao merge simples
+    dados.pop("headless", None)
+    return dados
 
 
 def carregar_settings() -> Dict[str, Any]:
     """
-    Seções 51-52 do pedido de continuação: migração de configuração entre
-    versões, sem o usuário perder o que já tinha configurado. Se o arquivo
-    existente for de uma versão anterior, faz backup do original ANTES de
-    mesclar com os novos padrões, e salva a versão já migrada.
+    Seções 51-52 do pedido de continuação e migração v6.x -> v7.0:
+    migração versionada, segura e idempotente sem o usuário perder nada.
+    Faz backup do original (`settings.v<old>.backup.json`) ANTES de gravar.
     """
     caminho = os.path.join(pasta_config(), ARQUIVO_SETTINGS)
     bruto = _ler_json(caminho, PADROES_SETTINGS)
 
     versao_encontrada = bruto.get("versao") if isinstance(bruto, dict) else None
-    migrado = _merge_padroes(bruto, PADROES_SETTINGS)
+    limpo = _migrar_bruto(bruto, versao_encontrada)
+    migrado = _merge_padroes(limpo, PADROES_SETTINGS)
+    migrado["versao"] = VERSAO_CONFIG
 
     if os.path.exists(caminho) and versao_encontrada is not None and versao_encontrada != VERSAO_CONFIG:
         caminho_backup = os.path.join(pasta_config(), f"settings.v{versao_encontrada}.backup.json")
@@ -300,6 +327,12 @@ class Disciplina:
     # grupo saem da busca — e prioridade (034): "baixa" é consultada a cada 3 ciclos.
     grupo: str = ""
     prioridade: str = "normal"
+    # v7.0: metadados opcionais preenchidos pelo Catálogo / Planejador (totalmente retrocompatível).
+    nome: str = ""
+    horario: str = ""
+    local: str = ""
+    creditos: int = 0
+    periodo: str = ""
 
     def chave(self) -> str:
         return f"{self.codigo}-{self.turma}"
@@ -315,11 +348,20 @@ class Disciplina:
 
 def _disciplina_de_dict(item: Dict[str, Any]) -> "Disciplina":
     prioridade = str(item.get("prioridade", "normal") or "normal").strip().lower()
+    try:
+        creditos = max(0, int(item.get("creditos") or 0))
+    except (TypeError, ValueError):
+        creditos = 0
     return Disciplina(
         codigo=str(item["codigo"]).strip().upper(), turma=str(item["turma"]).strip(),
         departamento=int(item["departamento"]), ativa=bool(item.get("ativa", True)),
         professor=str(item.get("professor", "")), grupo=str(item.get("grupo", "") or "").strip()[:40],
         prioridade=prioridade if prioridade in PRIORIDADES else "normal",
+        nome=str(item.get("nome", "") or "").strip(),
+        horario=str(item.get("horario", "") or "").strip(),
+        local=str(item.get("local", "") or "").strip(),
+        creditos=creditos,
+        periodo=str(item.get("periodo", "") or "").strip(),
     )
 
 

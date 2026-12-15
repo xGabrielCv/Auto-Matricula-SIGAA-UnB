@@ -32,36 +32,73 @@ def dpapi_disponivel() -> bool:
         return False
 
 
-def _blob(dados: bytes):
+def _classe_data_blob():
     import ctypes
     from ctypes import wintypes
 
     class DATA_BLOB(ctypes.Structure):
         _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
 
+    return DATA_BLOB
+
+
+_DATA_BLOB_CACHE = None
+
+
+def _blob(dados: bytes, data_blob_cls=None):
+    import ctypes
+    global _DATA_BLOB_CACHE
+    if data_blob_cls is None:
+        if _DATA_BLOB_CACHE is None:
+            _DATA_BLOB_CACHE = _classe_data_blob()
+        data_blob_cls = _DATA_BLOB_CACHE
     buffer = ctypes.create_string_buffer(dados, len(dados))
-    return DATA_BLOB(len(dados), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char))), buffer, DATA_BLOB
+    return data_blob_cls(len(dados), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char))), buffer, data_blob_cls
 
 
 def _chamar(funcao_nome: str, dados: bytes) -> bytes:
     import ctypes
+    from ctypes import wintypes
+
     entrada, _buf_entrada, DATA_BLOB = _blob(dados)
-    entropia, _buf_entropia, _ = _blob(_ENTROPIA)
+    entropia, _buf_entropia, _ = _blob(_ENTROPIA, DATA_BLOB)
     saida = DATA_BLOB()
-    funcao = getattr(ctypes.windll.crypt32, funcao_nome)
+
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    p_blob = ctypes.POINTER(DATA_BLOB)
+
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
     CRYPTPROTECT_UI_FORBIDDEN = 0x1
     if funcao_nome == "CryptProtectData":
-        ok = funcao(ctypes.byref(entrada), "SIGAA Sniper", ctypes.byref(entropia), None, None,
-                    CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(saida))
+        crypt32.CryptProtectData.argtypes = [
+            p_blob, wintypes.LPCWSTR, p_blob, ctypes.c_void_p,
+            ctypes.c_void_p, wintypes.DWORD, p_blob,
+        ]
+        crypt32.CryptProtectData.restype = wintypes.BOOL
+        ok = crypt32.CryptProtectData(
+            ctypes.byref(entrada), "SIGAA Sniper", ctypes.byref(entropia),
+            None, None, CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(saida),
+        )
     else:
-        ok = funcao(ctypes.byref(entrada), None, ctypes.byref(entropia), None, None,
-                    CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(saida))
+        crypt32.CryptUnprotectData.argtypes = [
+            p_blob, ctypes.POINTER(wintypes.LPWSTR), p_blob, ctypes.c_void_p,
+            ctypes.c_void_p, wintypes.DWORD, p_blob,
+        ]
+        crypt32.CryptUnprotectData.restype = wintypes.BOOL
+        ok = crypt32.CryptUnprotectData(
+            ctypes.byref(entrada), None, ctypes.byref(entropia),
+            None, None, CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(saida),
+        )
     if not ok:
-        raise OSError(f"{funcao_nome} falhou (código {ctypes.GetLastError()})")
+        raise OSError(f"{funcao_nome} falhou (código {ctypes.get_last_error()})")
     try:
         return ctypes.string_at(saida.pbData, saida.cbData)
     finally:
-        ctypes.windll.kernel32.LocalFree(saida.pbData)
+        if saida.pbData:
+            kernel32.LocalFree(ctypes.cast(saida.pbData, ctypes.c_void_p))
 
 
 def cifrar(segredos: Dict[str, Any]) -> Dict[str, Any]:

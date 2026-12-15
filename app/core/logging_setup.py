@@ -65,6 +65,12 @@ def configurar_logging(
     """
     logger = logging.getLogger(nome_logger)
     logger.setLevel(logging.INFO)
+    for antigo in list(logger.handlers):
+        try:
+            antigo.flush()
+            antigo.close()
+        except Exception:
+            pass
     logger.handlers.clear()
 
     json_formatter = JsonFormatter(datefmt="%Y-%m-%d %H:%M:%S")

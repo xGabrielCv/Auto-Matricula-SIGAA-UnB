@@ -247,20 +247,37 @@ ARQUIVO_CACHE = "departamentos.json"
 MINIMO_ESPERADO = 5
 
 
+_cache_lista_sig: Optional[Tuple[str, float, int]] = None
+_cache_lista_dados: Optional[List[Tuple[int, str]]] = None
+_cache_mapa_nomes: Optional[Dict[int, str]] = None
+
+
 def _caminho_cache() -> str:
     from app.utils.paths import pasta_config
     return os.path.join(pasta_config(), ARQUIVO_CACHE)
 
 
 def _lista_efetiva() -> List[Tuple[int, str]]:
+    global _cache_lista_sig, _cache_lista_dados, _cache_mapa_nomes
+    caminho = _caminho_cache()
     try:
-        with open(_caminho_cache(), encoding="utf-8") as f:
+        st = os.stat(caminho)
+        sig = (caminho, st.st_mtime, st.st_size)
+        if _cache_lista_sig == sig and _cache_lista_dados is not None:
+            return _cache_lista_dados
+        with open(caminho, encoding="utf-8") as f:
             dados = json.load(f)
         lista = [(int(c), str(n)) for c, n in dados.get("departamentos", [])]
         if len(lista) >= MINIMO_ESPERADO:
+            _cache_lista_sig = sig
+            _cache_lista_dados = lista
+            _cache_mapa_nomes = {c: n for c, n in lista}
             return lista
     except (OSError, ValueError, TypeError, AttributeError):
         pass
+    _cache_lista_sig = None
+    _cache_lista_dados = None
+    _cache_mapa_nomes = {c: n for c, n in DEPARTAMENTOS_REFERENCIA}
     return DEPARTAMENTOS_REFERENCIA
 
 
@@ -354,11 +371,10 @@ def buscar_departamentos(termo: str) -> List[Departamento]:
 
 
 def nome_do_departamento(codigo: int) -> str:
-    for c, n in _lista_efetiva():
-        if c == codigo:
-            return n
-    return ""
+    _lista_efetiva()
+    return (_cache_mapa_nomes or {}).get(codigo, "")
 
 
 def codigo_conhecido(codigo: int) -> bool:
-    return any(c == codigo for c, _ in _lista_efetiva())
+    _lista_efetiva()
+    return codigo in (_cache_mapa_nomes or {})

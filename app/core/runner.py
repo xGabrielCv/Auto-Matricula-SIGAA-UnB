@@ -68,17 +68,26 @@ class ExecutorMotor:
             from app.core import auditoria
             auditoria.registrar("execucao_parada", execucao_id=getattr(self.motor, "execucao_id", None))
         self._parada_pedida = True
-        if self._loop and self._thread and self._thread.is_alive():
-            self._loop.call_soon_threadsafe(self.motor.parar)
+        loop = self._loop
+        if loop and self._thread and self._thread.is_alive():
+            try:
+                if not loop.is_closed():
+                    loop.call_soon_threadsafe(self.motor.parar)
+            except RuntimeError:
+                pass
 
     def chamar(self, funcao, *args) -> None:
         """Executa `funcao(*args)` dentro do loop do motor (thread-safe), para
         pausar/retomar e mudar disciplinas com a execução em andamento. Antes
         de o loop existir, chama direto (o motor só guarda a intenção)."""
-        if self._loop and self._thread and self._thread.is_alive() and self._loop.is_running():
-            self._loop.call_soon_threadsafe(funcao, *args)
-        else:
-            funcao(*args)
+        loop = self._loop
+        if loop and self._thread and self._thread.is_alive() and loop.is_running() and not loop.is_closed():
+            try:
+                loop.call_soon_threadsafe(funcao, *args)
+                return
+            except RuntimeError:
+                pass
+        funcao(*args)
 
     def em_execucao(self) -> bool:
         return bool(self._thread and self._thread.is_alive())

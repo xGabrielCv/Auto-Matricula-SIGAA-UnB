@@ -91,6 +91,8 @@ class Telemetria:
         self._req_seg = 0
         self._erros_seg: Counter = Counter()
         self.pontos: Deque[Dict[str, Any]] = deque(maxlen=max_pontos)
+        # v7.0: rollup por minuto para execuções >1h não perderem histórico quando pontos gira
+        self._minutos_rollup: Dict[int, Dict[str, Any]] = {}
         # Totais da execução.
         self.requisicoes = 0
         self.histograma = [0] * (len(FAIXAS_LATENCIA_MS) + 1)
@@ -152,11 +154,25 @@ class Telemetria:
         """Fecha o segundo corrente num ponto da série (chamado pelo motor a cada ~1 s)."""
         agora = agora or time.time()
         with self._lock:
-            self.pontos.append({
+            ponto = {
                 "t": round(agora, 3), "req": self._req_seg,
                 "p50": _percentil(self._lat_seg, 0.5), "p95": _percentil(self._lat_seg, 0.95),
                 "erros": dict(self._erros_seg),
-            })
+            }
+            self.pontos.append(ponto)
+            minuto = int(agora // 60)
+            balde = self._minutos_rollup.get(minuto)
+            if balde is None:
+                balde = {"t": minuto * 60.0, "req": 0, "p50_soma": 0.0, "p50_qtd": 0, "p95": None, "erros": {}}
+                self._minutos_rollup[minuto] = balde
+            balde["req"] += ponto["req"]
+            if ponto["p50"] is not None:
+                balde["p50_soma"] += ponto["p50"]
+                balde["p50_qtd"] += 1
+            if ponto["p95"] is not None:
+                balde["p95"] = ponto["p95"] if balde["p95"] is None else max(balde["p95"], ponto["p95"])
+            for cat, qtd in ponto["erros"].items():
+                balde["erros"][cat] = balde["erros"].get(cat, 0) + qtd
             self._lat_seg = []
             self._req_seg = 0
             self._erros_seg = Counter()
@@ -182,4 +198,12 @@ class Telemetria:
                 "ultima_vaga": dict(self.ultima_vaga) if self.ultima_vaga else None,
                 "vagas_series": {k: list(v) for k, v in self.vagas_series.items()},
                 "pontos": pontos,
+                "series_minuto_rollup": [
+                    {
+                        "t": b["t"], "req": b["req"],
+                        "p50": (b["p50_soma"] / b["p50_qtd"]) if b["p50_qtd"] else None,
+                        "p95": b["p95"], "erros": dict(b["erros"]),
+                    }
+                    for _, b in sorted(self._minutos_rollup.items())
+                ],
             }

@@ -41,10 +41,11 @@ from app.utils.paths import pasta_data
 
 ARQUIVO = "historico.db"
 VERSAO_ESQUEMA = 1
-_lock = threading.Lock()
+_lock = threading.RLock()
 # Os resumos antigos (data/relatorios/) são importados uma vez por sessão do
 # programa — e nunca de novo depois de "Apagar histórico" na mesma sessão.
 _importacao_feita = False
+_bancos_inicializados: Dict[str, int] = {}
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT);
@@ -61,6 +62,8 @@ CREATE TABLE IF NOT EXISTS leituras_vagas (
 );
 CREATE INDEX IF NOT EXISTS idx_leituras_t ON leituras_vagas(t);
 CREATE INDEX IF NOT EXISTS idx_leituras_exec ON leituras_vagas(execucao_id);
+CREATE INDEX IF NOT EXISTS idx_leituras_exec_chave_t ON leituras_vagas(execucao_id, chave, t);
+CREATE INDEX IF NOT EXISTS idx_leituras_chave_t ON leituras_vagas(chave, t);
 CREATE TABLE IF NOT EXISTS series_minuto (
     execucao_id TEXT NOT NULL, t REAL NOT NULL, req INTEGER, p50 REAL, p95 REAL, erros_json TEXT
 );
@@ -87,13 +90,26 @@ def caminho_banco() -> str:
 
 
 def _abrir() -> sqlite3.Connection:
-    conexao = sqlite3.connect(caminho_banco(), timeout=10)
+    caminho = caminho_banco()
+    existe = os.path.isfile(caminho)
+    tamanho = os.path.getsize(caminho) if existe else 0
+    precisa_init = (not existe) or tamanho == 0 or _bancos_inicializados.get(caminho) != VERSAO_ESQUEMA
+    conexao = sqlite3.connect(caminho, timeout=10)
     conexao.row_factory = sqlite3.Row
     try:
-        conexao.executescript(ESQUEMA)
-        conexao.execute("INSERT OR IGNORE INTO meta (chave, valor) VALUES ('versao_esquema', ?)", (str(VERSAO_ESQUEMA),))
-        conexao.commit()  # não deixa transação de escrita aberta (outra conexão ficaria "database is locked")
+        if precisa_init:
+            with _lock:
+                conexao.execute("PRAGMA journal_mode=WAL")
+                conexao.execute("PRAGMA synchronous=NORMAL")
+                conexao.executescript(ESQUEMA)
+                conexao.execute("INSERT OR IGNORE INTO meta (chave, valor) VALUES ('versao_esquema', ?)", (str(VERSAO_ESQUEMA),))
+                conexao.commit()
+                _bancos_inicializados[caminho] = VERSAO_ESQUEMA
+        else:
+            # Leitura rápida sem transação de escrita; valida integridade mínima
+            conexao.execute("SELECT 1 FROM meta LIMIT 1").fetchone()
     except BaseException:
+        _bancos_inicializados.pop(caminho, None)
         conexao.close()
         raise
     return conexao
@@ -108,9 +124,17 @@ def _conectar() -> sqlite3.Connection:
     except sqlite3.DatabaseError as e:
         if "locked" in str(e).lower():
             raise
-        destino = f"{caminho_banco()}.corrompido-{time.strftime('%Y%m%d_%H%M%S')}"
+        caminho = caminho_banco()
+        _bancos_inicializados.pop(caminho, None)
+        destino = f"{caminho}.corrompido-{time.strftime('%Y%m%d_%H%M%S')}"
         try:
-            os.replace(caminho_banco(), destino)
+            os.replace(caminho, destino)
+            for sufixo in ("-wal", "-shm"):
+                if os.path.exists(caminho + sufixo):
+                    try:
+                        os.remove(caminho + sufixo)
+                    except OSError:
+                        pass
         except OSError:
             raise e
         logging.getLogger("sniper").warning(
@@ -182,7 +206,9 @@ def registrar_execucao(resumo: Dict[str, Any], telemetria: Optional[Dict[str, An
         leituras = [(eid, chave, float(ts), int(v)) for chave, serie in (tel.get("vagas_series") or {}).items() for ts, v in serie
                     if limite is None or float(ts) >= limite]
         con.executemany("INSERT INTO leituras_vagas VALUES (?,?,?,?)", leituras)
-        minutos = [m for m in _agregar_por_minuto(tel.get("pontos") or []) if limite is None or m["t"] >= limite]
+        rollup = tel.get("series_minuto_rollup")
+        base_minutos = rollup if rollup else _agregar_por_minuto(tel.get("pontos") or [])
+        minutos = [m for m in base_minutos if limite is None or m["t"] >= limite]
         con.executemany("INSERT INTO series_minuto VALUES (?,?,?,?,?,?)",
                         [(eid, m["t"], m["req"], m["p50"], m["p95"], json.dumps(m["erros"])) for m in minutos])
     return True
@@ -212,10 +238,13 @@ def apagar_tudo() -> None:
     global _importacao_feita
     _importacao_feita = True
     with _lock:
-        try:
-            os.remove(caminho_banco())
-        except FileNotFoundError:
-            pass
+        caminho = caminho_banco()
+        _bancos_inicializados.pop(caminho, None)
+        for arq in (caminho, caminho + "-wal", caminho + "-shm"):
+            try:
+                os.remove(arq)
+            except FileNotFoundError:
+                pass
     from app.core import auditoria
     auditoria.registrar("historico_apagado")
 
@@ -341,14 +370,17 @@ def comparar(ids: List[str]) -> List[Dict[str, Any]]:
             continue
         resumo = detalhe["resumo"]
         inicio = detalhe["inicio"]
-        linha = next((e for e in listar_execucoes(limite=100000) if e["id"] == eid), {})
+        duracao = resumo.get("duracao_seg")
+        reqs = (resumo.get("totais") or {}).get("requisicoes") or 0
+        erros = (resumo.get("totais") or {}).get("erros") or 0
+        lat_media = (resumo.get("latencia_ms") or {}).get("media")
         saida.append({
             "id": eid, "resumo": resumo, "indicadores": {
-                "duracao_seg": resumo.get("duracao_seg"), "num_workers": resumo["configuracao"].get("num_workers"),
+                "duracao_seg": duracao, "num_workers": resumo["configuracao"].get("num_workers"),
                 "intervalo_busca": resumo["configuracao"].get("intervalo_busca"),
-                "buscas_por_seg": linha.get("buscas_por_seg"), "latencia_media": linha.get("latencia_media"),
-                "taxa_erro": linha.get("taxa_erro"), "vagas_vistas": resumo["totais"].get("vagas_vistas"),
-                "tentativas": resumo["totais"].get("tentativas"), "erros": resumo["totais"].get("erros"),
+                "buscas_por_seg": (reqs / duracao) if duracao else None, "latencia_media": lat_media,
+                "taxa_erro": (erros / reqs) if reqs else None, "vagas_vistas": resumo["totais"].get("vagas_vistas"),
+                "tentativas": resumo["totais"].get("tentativas"), "erros": erros,
             },
             # O balde do 1º minuto começa antes do início exato: nunca "minutos negativos".
             "latencia_por_minuto": [[round(max(0.0, (s["t"] - inicio) / 60), 2), s["p50"]] for s in detalhe["series_minuto"]],

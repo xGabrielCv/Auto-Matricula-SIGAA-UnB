@@ -50,6 +50,7 @@ import logging
 import os
 import random
 import re
+import threading
 import time
 import uuid
 from collections import Counter, deque
@@ -61,9 +62,11 @@ from bs4 import BeautifulSoup
 
 from app.core.alertas import AvaliadorAlertas, texto_resumo_periodico
 from app.core.credentials import CredenciaisSigaa
+from app.core.eventos import BarramentoEventos, obter_barramento
 from app.core.protecao import STATUS_SOBRECARGA, Disjuntor, LimitadorTaxa, parse_retry_after
 from app.core.regras import classificar_resposta_confirmacao, dentro_da_janela, descrever_janela, inspecionar_turma
 from app.core.relogio import descrever_offset, medir_offset_relogio
+from app.core.sigaa_session import ssl_context_compartilhado
 from app.core.suporte import redigir_html
 from app.core.telemetria import ESTADOS_ALVO, ESTADOS_FINAIS_ALVO, ESTADOS_WORKER, Telemetria
 from app.utils.paths import caminho as caminho_projeto
@@ -191,6 +194,8 @@ class SigaaWorker:
             "follow_redirects": True,
             **self.motor.opcoes_cliente,
         }
+        if "transport" not in kwargs and "verify" not in kwargs:
+            kwargs["verify"] = ssl_context_compartilhado()
         if cookies is not None:
             kwargs["cookies"] = cookies
         return httpx.AsyncClient(**kwargs)
@@ -503,6 +508,7 @@ class SigaaWorker:
                     continue
                 if id_depto not in self.payloads_base:
                     if time.monotonic() < self._depto_adiado_ate.get(id_depto, 0.0):
+                        self.ultimo_progresso = time.time()
                         continue  # departamento em espera após falhas; as outras disciplinas seguem normais
                     if not await self.teleportar_departamento(id_depto):
                         self._adiar_departamento(id_depto)
@@ -519,6 +525,9 @@ class SigaaWorker:
                 await self.motor.disjuntor.liberar(self.id, self.motor.stop_event.is_set)
                 await self.motor.limitador.adquirir()
                 if self.motor.stop_event.is_set() or chave not in alvos:
+                    # Evita travar o disjuntor em meio_aberto caso o worker sonda saia antes da requisição.
+                    if self.motor.disjuntor.estado == "meio_aberto":
+                        self.motor.disjuntor.registrar_sucesso()
                     continue
 
                 try:
@@ -989,6 +998,9 @@ class MotorMatricula:
         # Observabilidade (Fase 5): tentativas (059), supervisor (057), alertas (058/090), resumo (052).
         self.tentativas: deque = deque(maxlen=50)
         self._tarefas_workers: Dict[int, asyncio.Task] = {}
+        self._tarefas_antigas: List[asyncio.Task] = []
+        self._lock_estado = threading.RLock()
+        self.barramento: BarramentoEventos = obter_barramento()
         self.reinicios_workers: Counter = Counter()
         # Um worker é considerado travado depois de muito mais tempo do que qualquer
         # espera legítima (timeout da requisição + espera máxima após falhas).
@@ -1005,8 +1017,12 @@ class MotorMatricula:
         self._portao_inicio: Optional[asyncio.Event] = None
 
     def emitir(self, tipo: str, dados: dict) -> None:
-        """Notifica quem estiver ouvindo (GUI/notificações). Nunca deixa uma falha do
-        callback derrubar o motor — notificação é sempre secundária ao monitoramento."""
+        """Notifica quem estiver ouvindo (GUI/notificações/barramento interno). Nunca deixa
+        uma falha do callback derrubar o motor — notificação é sempre secundária."""
+        try:
+            self.barramento.publicar(tipo, dados, origem=f"motor:{self.execucao_id}")
+        except Exception:
+            pass
         try:
             self._on_evento(tipo, dados)
         except Exception:
@@ -1154,8 +1170,12 @@ class MotorMatricula:
                    codigo=t["codigo"], turma=t["turma"], duracao_ms=t["total_ms"], motivo=resultado)
 
     def tentativas_publicas(self) -> List[Dict[str, Any]]:
-        return [{k: v for k, v in t.items() if not k.startswith("_")} | {"etapas": [dict(e) for e in t["etapas"]]}
-                for t in list(self.tentativas)]
+        with self._lock_estado:
+            return [
+                {k: v for k, v in list(t.items()) if not k.startswith("_")}
+                | {"etapas": [dict(e) for e in list(t["etapas"])]}
+                for t in list(self.tentativas)
+            ]
 
     def _worker_travado(self, worker: "SigaaWorker", agora: float) -> bool:
         # Nunca mexe num worker no meio de uma tentativa de matrícula, pausado,
@@ -1206,6 +1226,7 @@ class MotorMatricula:
         worker.mudar_estado("encerrado")  # não é reiniciado duas vezes enquanto o cancelamento acontece
         if tarefa and not tarefa.done():
             tarefa.cancel()
+            self._tarefas_antigas.append(tarefa)
         if worker in self._workers:
             self._workers.remove(worker)
         self._tarefas_workers[worker.id] = asyncio.create_task(self._start_worker(worker.id, 0.0))
@@ -1328,29 +1349,38 @@ class MotorMatricula:
         return {"logados": prontos, "total": self.num_workers}
 
     def snapshot(self) -> Dict[str, Any]:
-        """Cópia do estado atual para as interfaces (lida de outra thread; só
+        """Cópia thread-safe do estado atual para as interfaces (lida de outra thread; só
         copia valores simples). Inclui disciplinas, workers, fase e telemetria."""
         agora = time.time()
         workers = []
-        for w in list(self._workers):
+        with self._lock_estado:
+            lista_workers = list(self._workers)
+            alvos_valores = list(self.estado_alvos.values())
+            chaves_ativas = set(self.alvos_ativos.keys())
+            meta_copia = dict(self.meta_alvos)
+        for w in lista_workers:
+            try:
+                cont = dict(list(w.contadores.items()))
+            except RuntimeError:
+                cont = {}
             workers.append({
                 "id": f"W{w.id}", "estado": w.estado, "estado_rotulo": ESTADOS_WORKER.get(w.estado, w.estado),
                 "alvo": w.alvo_atual,
                 "ocioso_seg": None if w.estado == "encerrado" else round(agora - w.ultimo_progresso, 1),
                 "latencia_ms": round(w.ultima_latencia_ms) if w.ultima_latencia_ms is not None else None,
-                "contadores": dict(w.contadores),
+                "contadores": cont,
             })
         totais: Counter = Counter()
         for w in workers:
             totais.update(w["contadores"])
         alvos = []
-        for a in list(self.estado_alvos.values()):
+        for a in alvos_valores:
             copia = dict(a)
             copia["estado_rotulo"] = ESTADOS_ALVO.get(a["estado"], a["estado"])
-            copia["ativo"] = a["chave"] in self.alvos_ativos
+            copia["ativo"] = a["chave"] in chaves_ativas
             alvos.append(copia)
         for a in alvos:
-            a.update(self.meta_alvos.get(a["chave"], {}))
+            a.update(meta_copia.get(a["chave"], {}))
         return {
             "execucao_id": self.execucao_id, "modo": self.modo, "dry_run": self.dry_run,
             "pausado": self.pausado, "motivo_pausa": self.motivo_pausa, "janela": descrever_janela(self.janela),
@@ -1587,9 +1617,17 @@ class MotorMatricula:
                 self.motivo_fim = "interrompida"
                 self.log.info("🛑 Execução interrompida pelo usuário.", extra={"worker_id": "MAIN"})
 
-            tarefas = list(self._tarefas_workers.values())
+            # Encerramento gracioso: se algum worker estiver no meio de uma tentativa de
+            # matrícula/confirmação, aguarda até 10s para concluir antes de cancelar tarefas,
+            # evitando abortar um POST de confirmação em trânsito e deixar estado incerto.
+            prazo_tentativa = time.monotonic() + 10.0
+            while any(w.tentativa is not None for w in list(self._workers)) and time.monotonic() < prazo_tentativa:
+                await asyncio.sleep(0.1)
+
+            tarefas = list(self._tarefas_workers.values()) + list(self._tarefas_antigas)
             for t in tarefas:
-                t.cancel()
+                if not t.done():
+                    t.cancel()
             await asyncio.gather(*tarefas, return_exceptions=True)
         except BaseException:
             self.motivo_fim = self.motivo_fim or "erro"
