@@ -126,9 +126,30 @@ fieldset.cartao legend { font-weight: 700; padding: 0 6px; margin-left: -6px; fo
 .grade-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
 .grade-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; }
 .grade-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
-.card-metrica { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 14px 16px; box-shadow: var(--sombra); }
-.card-metrica .rotulo { font-size: .8rem; color: var(--texto-suave); text-transform: uppercase; letter-spacing: .03em; }
-.card-metrica .valor { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.grade-cards-desemp { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.card-metrica {
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+  padding: 16px 18px; box-shadow: var(--sombra); min-width: 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.card-metrica .rotulo {
+  display: block; font-size: .78rem; font-weight: 600; color: var(--texto-suave);
+  text-transform: uppercase; letter-spacing: .04em; line-height: 1.3;
+}
+.card-metrica .valor-linha {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0;
+}
+.card-metrica .valor {
+  display: block; font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  line-height: 1.15; color: var(--texto);
+}
+.card-metrica .unidade {
+  font-size: .92rem; font-weight: 600; color: var(--texto-suave);
+}
+.card-metrica .detalhe {
+  display: block; font-size: .82rem; color: var(--texto-suave); line-height: 1.4;
+  overflow-wrap: break-word;
+}
 .card-metrica .valor.sem-dados { font-size: 1rem; font-weight: 500; color: var(--texto-suave); }
 .pilha > * + * { margin-top: 16px; }
 
@@ -646,16 +667,36 @@ figure.grafico figcaption p { font-size: .86rem; margin-bottom: 8px; }
 .estado-confirmada { background: rgba(16, 185, 129, .16); color: #10b981; border-color: rgba(16, 185, 129, .4); }
 .estado-planejada { background: rgba(59, 130, 246, .16); color: #60a5fa; border-color: rgba(59, 130, 246, .4); }
 .estado-monitorada { background: rgba(168, 85, 247, .16); color: #c084fc; border-color: rgba(168, 85, 247, .4); }
-.estado-pendente, .estado-aguardando_confirmacao, .estado-em_execucao { background: rgba(245, 158, 11, .16); color: #f59e0b; border-color: rgba(245, 158, 11, .4); }
-.estado-desatualizada { background: rgba(148, 163, 184, .18); color: var(--texto-suave); }
-.estado-incerta, .estado-recusada { background: rgba(239, 68, 68, .16); color: #f87171; border-color: rgba(239, 68, 68, .4); }
-.estado-simulada, .estado-concluida { background: rgba(16, 185, 129, .16); color: #10b981; }
+.estado-pendente, .estado-aguardando_confirmacao, .estado-em_execucao, .estado-retirada_autorizada, .estado-retirada_em_andamento, .estado-retirada_confirmada, .estado-destino_pendente, .estado-destino_em_andamento { background: rgba(245, 158, 11, .16); color: #f59e0b; border-color: rgba(245, 158, 11, .4); }
+.estado-parcialmente_concluida, .estado-conferencia_manual { background: rgba(249, 115, 22, .18); color: #fb923c; border-color: rgba(249, 115, 22, .45); }
+.estado-desatualizada, .estado-cancelada { background: rgba(148, 163, 184, .18); color: var(--texto-suave); }
+.estado-incerta, .estado-recusada, .estado-erro_seguro { background: rgba(239, 68, 68, .16); color: #f87171; border-color: rgba(239, 68, 68, .4); }
+.estado-simulada, .estado-concluida, .estado-destino_confirmado { background: rgba(16, 185, 129, .16); color: #10b981; border-color: rgba(16, 185, 129, .4); }
 .grade-semanal th, .grade-semanal td { font-size: .8rem; vertical-align: top; min-width: 92px; }
-.grade-celula-item { padding: 4px 6px; border-radius: 6px; margin-bottom: 4px; border: 1px solid var(--borda); font-size: .76rem; }
+.grade-celula-item { padding: 5px 7px; border-radius: 6px; margin-bottom: 4px; border: 1px solid var(--borda); font-size: .76rem; }
 .grade-celula-conflito { border-color: #ef4444; background: rgba(239, 68, 68, .15); }
-.op-card { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-.solucao-card { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
-.cal-periodo { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-top: 10px; }
+.op-card { border: 1px solid var(--borda); border-radius: 10px; padding: 14px; margin-bottom: 12px; background: var(--superficie-2); }
+.op-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--superficie); border: 1px solid var(--borda); font-size: .84rem; }
+.op-etapas { margin: 8px 0 0; padding-left: 18px; font-size: .8rem; color: var(--texto-suave); }
+.solucao-card { border: 1px solid var(--borda); border-radius: 10px; padding: 14px; margin-bottom: 12px; background: var(--superficie-2); }
+
+/* ── v7.1: Calendário Acadêmico brasileiro & Linha do Tempo ── */
+.cal-destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0 18px; }
+.cal-evento-card { border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px; background: var(--superficie-2); display: flex; flex-direction: column; gap: 6px; }
+.cal-evento-card.ativo { border-color: var(--primaria); background: var(--primaria-suave); }
+.cal-evento-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cal-evento-data { font-size: .92rem; font-weight: 600; color: var(--texto); }
+.cal-periodo { border: 1px solid var(--borda); border-radius: 10px; padding: 14px 16px; margin-top: 12px; background: var(--superficie); }
+.cal-lista-janelas { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px; }
+.cal-lista-janelas li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--borda); background: var(--superficie-2); font-size: .86rem; }
+.cal-lista-janelas li.encerrado { opacity: .68; }
+.cal-lista-janelas li.em_andamento { border-color: var(--primaria); background: var(--primaria-suave); }
+.cal-passado { margin-top: 14px; border: 1px dashed var(--borda); border-radius: 10px; padding: 10px 14px; background: var(--superficie-2); }
+.cal-passado summary { margin: 0; color: var(--texto-suave); }
+.desemp-secao-titulo { margin: 18px 0 10px; font-size: .96rem; color: var(--texto-suave); text-transform: uppercase; letter-spacing: .04em; }
+.badge-demo-inline { margin-left: 6px; }
+.linha-clicavel { cursor: pointer; }
+.mt-12 { margin-top: 12px; }
 .alerta-info { background: rgba(59, 130, 246, .12); border: 1px solid rgba(59, 130, 246, .35); color: var(--texto); padding: 10px 12px; border-radius: 8px; }
 @media (max-width: 400px) {
   .topo { padding: 8px 10px; gap: 6px; }

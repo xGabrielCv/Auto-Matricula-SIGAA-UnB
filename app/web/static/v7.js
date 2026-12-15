@@ -50,11 +50,14 @@
     $("#cat-status-texto").textContent = st.total_turmas
       ? `${st.total_turmas} turmas (${st.total_disciplinas} disciplinas) · Semestre vigente: ${st.semestre_vigente} · Próximo: ${st.proximo_semestre} · Atualizado: ${st.ultima_atualizacao || "nunca"}${st.obsoleto ? " (dados antigos)" : ""}`
       : `Catálogo local vazio · Semestre vigente: ${st.semestre_vigente} · Próximo: ${st.proximo_semestre}.`;
+    $("#cat-limpar-demo").hidden = !st.contem_demo;
     const avisoCache = $("#cat-aviso-cache");
     avisoCache.hidden = !st.total_turmas;
-    avisoCache.textContent = st.obsoleto
-      ? `⚠️ Dados do catálogo antigos (${st.idade_horas ?? "?"}h). ${st.aviso_vagas_cache}`
-      : `ℹ️ ${st.aviso_vagas_cache}`;
+    avisoCache.textContent = st.contem_demo
+      ? `🎓 Atenção: o catálogo contém ${st.turmas_demo} turma(s) de DEMONSTRAÇÃO (fictícias). ${st.aviso_vagas_cache}`
+      : (st.obsoleto
+        ? `⚠️ Dados do catálogo antigos (${st.idade_horas ?? "?"}h). ${st.aviso_vagas_cache}`
+        : `ℹ️ ${st.aviso_vagas_cache}`);
 
     renderProgressoCatalogo(r.atualizacao);
     const tbody = limpar($("#cat-linhas"));
@@ -68,7 +71,11 @@
       const reqTxt = [t.prerequisitos ? `Pré: ${t.prerequisitos}` : "", t.corequisitos ? `Co: ${t.corequisitos}` : ""].filter(Boolean).join(" | ") || "—";
       tbody.append(h("tr", {},
         h("td", {}, cb),
-        h("td", {}, h("strong", {}, t.codigo), h("div", { class: "texto-suave" }, t.nome)),
+        h("td", {},
+          h("strong", {}, t.codigo),
+          t.eh_demo ? h("span", { class: "selo-estado estado-planejada badge-demo-inline" }, "DEMO") : null,
+          h("div", { class: "texto-suave" }, t.nome),
+        ),
         h("td", {}, t.turma),
         h("td", {}, t.periodo),
         h("td", {}, t.professor),
@@ -114,6 +121,10 @@
   $("#cat-demo").addEventListener("click", async (ev) => {
     const r = await acao("POST", "/api/catalogo/demo", {}, { botao: ev.currentTarget });
     if (r) { toast(`Catálogo demo populado (${r.turmas_salvas} turmas).`, "sucesso"); carregarCatalogo(); }
+  });
+  $("#cat-limpar-demo").addEventListener("click", async (ev) => {
+    const r = await acao("POST", "/api/catalogo/limpar-demo", {}, { botao: ev.currentTarget });
+    if (r) { toast(`${r.removidas} turma(s) de demonstração removida(s).`, "info"); carregarCatalogo(); }
   });
   $("#cat-atualizar").addEventListener("click", async (ev) => {
     const r = await acao("POST", "/api/catalogo/atualizar", {}, { botao: ev.currentTarget });
@@ -269,6 +280,11 @@
     const r = await acao("POST", `/api/planejador/planos/${plan.atual.id}/remover`, {});
     if (r) { plan.atual = null; toast("Plano removido.", "info"); carregarPlanejamento(); }
   });
+  $("#plan-duplicar").addEventListener("click", async (ev) => {
+    if (!plan.atual || !plan.atual.id) { toast("Salve o plano antes de duplicar.", "aviso"); return; }
+    const r = await acao("POST", `/api/planejador/planos/${plan.atual.id}/duplicar`, {}, { botao: ev.currentTarget });
+    if (r) { plan.atual = r.plano; toast(`Plano duplicado como '${r.plano.nome}'.`, "sucesso"); carregarPlanejamento(); }
+  });
   $("#plan-exportar").addEventListener("click", () => {
     if (!plan.atual || !plan.atual.id) { toast("Salve o plano antes de exportar.", "aviso"); return; }
     baixar(`/api/planejador/planos/${plan.atual.id}/exportar`, `plano_${plan.atual.id}.json`);
@@ -288,7 +304,8 @@
     const r = await acao("POST", "/api/planejador/otimizar", { plano: dados, considerar_minha_matricula: true }, { botao: ev.currentTarget });
     if (!r) return;
     const est = r.estatisticas || {};
-    $("#plan-opt-resumo").textContent = `${(r.solucoes || []).length} combinação(ões) viável(is) calculada(s) em ${est.tempo_ms} ms (${est.nos_explorados} nós explorados, 100% local).`;
+    const modoBusca = est.exata === false ? `aproximada — limite: ${est.motivo_truncamento || "atingido"}` : "busca exata";
+    $("#plan-opt-resumo").textContent = `${(r.solucoes || []).length} combinação(ões) viável(is) calculada(s) em ${est.tempo_ms} ms (${est.nos_explorados} nós, ${modoBusca}, 100% local).`;
     const alertas = limpar($("#plan-opt-alertas"));
     (r.conflitos_obrigatorias || []).forEach((c) => alertas.append(h("p", { class: "alerta alerta-erro" }, `❌ ${c}`)));
     Object.entries(r.bloqueadas || {}).forEach(([cod, mot]) => alertas.append(h("p", { class: "alerta alerta-aviso" }, `⚠️ ${cod}: ${mot}`)));
@@ -355,9 +372,12 @@
     let r;
     try { r = await api("GET", "/api/minha-matricula"); } catch (e) { mostrarErro(e); return; }
     const snap = r.snapshot || {};
+    $("#mat-limpar-demo").hidden = !snap.simulada;
     $("#mat-status").textContent = snap.sincronizada
-      ? `Semestre ${snap.periodo} · ${snap.disciplinas.length} disciplina(s) · ${snap.carga_horaria_total}h (${snap.creditos_total} créditos) · Sincronizado em ${snap.sincronizado_em} (${snap.fonte})${snap.desatualizada ? " · DESATUALIZADA" : ""}`
-      : "Ainda não sincronizado com o SIGAA. Clique em 'Sincronizar com o SIGAA' ou 'Carregar Demo'.";
+      ? `Semestre ${snap.periodo} · ${snap.disciplinas.length} disciplina(s) · ${snap.carga_horaria_total}h (${snap.creditos_total} créditos) · Sincronizado em ${snap.sincronizado_em} (${snap.fonte})${snap.simulada ? " · MODO DEMONSTRAÇÃO (SIMULADO)" : ""}${snap.desatualizada ? " · DESATUALIZADA" : ""}`
+      : (snap.conta_diferente
+        ? "O snapshot anterior pertence a outra matrícula. Sincronize com a conta atual ou carregue o Modo Demo."
+        : "Ainda não sincronizado com o SIGAA. Clique em 'Sincronizar com o SIGAA' ou 'Carregar Demo'.");
     $("#mat-cumpridas").value = (snap.cumpridas || []).join(", ");
 
     const leg = limpar($("#mat-legenda"));
@@ -399,8 +419,14 @@
     const lista = limpar($("#op-lista"));
     const ops = r.operacoes || [];
     if (!ops.length) { lista.append(h("p", { class: "vazio" }, "Nenhuma operação acadêmica registrada.")); return; }
+    const reconciliaveis = new Set(["incerta", "parcialmente_concluida", "destino_pendente", "retirada_confirmada", "conferencia_manual"]);
+    const cancelaveis = new Set(["planejada", "aguardando_disponibilidade", "aguardando_validacao", "aguardando_confirmacao"]);
     ops.forEach((op) => {
       const alvo = op.tipo === "troca" ? `${op.codigo_origem}-${op.turma_origem} → ${op.codigo_destino}-${op.turma_destino}` : `${op.codigo_origem}-${op.turma_origem}`;
+      const det = op.detalhes || {};
+      const orig = det.origem || {};
+      const dest = det.destino || null;
+      const vagasD = det.vagas_destino || null;
       const botoes = h("div", { class: "acoes acoes-compactas" });
       if (op.estado === "aguardando_confirmacao") {
         botoes.append(
@@ -408,16 +434,18 @@
             type: "button", class: `botao ${op.dry_run ? "botao-primario" : "botao-perigo"} botao-pequeno`,
             onclick: async (ev) => {
               const res = await acao("POST", `/api/academico/operacoes/${op.id}/executar`, {}, { botao: ev.currentTarget });
-              if (res) { toast(res.operacao.mensagem, res.operacao.estado === "incerta" ? "aviso" : "sucesso"); carregarOperacoesAcademicas(); }
+              if (res) { toast(res.operacao.mensagem, res.operacao.estado === "incerta" || res.operacao.estado === "parcialmente_concluida" ? "aviso" : "sucesso"); carregarOperacoesAcademicas(); }
             },
           }, op.dry_run ? "🧪 Executar Simulação" : "⚠️ Confirmar e Executar Real"),
-          h("button", {
-            type: "button", class: "botao botao-fantasma botao-pequeno",
-            onclick: async () => { await acao("POST", `/api/academico/operacoes/${op.id}/cancelar`, {}); carregarOperacoesAcademicas(); },
-          }, "Cancelar"),
         );
       }
-      if (op.estado === "incerta") {
+      if (cancelaveis.has(op.estado)) {
+        botoes.append(h("button", {
+          type: "button", class: "botao botao-fantasma botao-pequeno",
+          onclick: async () => { await acao("POST", `/api/academico/operacoes/${op.id}/cancelar`, {}); carregarOperacoesAcademicas(); },
+        }, "Cancelar"));
+      }
+      if (reconciliaveis.has(op.estado)) {
         botoes.append(h("button", {
           type: "button", class: "botao botao-secundario botao-pequeno",
           onclick: async () => {
@@ -426,44 +454,109 @@
           },
         }, "🔄 Reconciliar com Minha Matrícula"));
       }
+      const metaGrid = h("div", { class: "op-meta-grid" },
+        h("div", {},
+          h("strong", {}, `Origem: ${op.codigo_origem}-${op.turma_origem}`),
+          h("div", { class: "texto-suave" }, `${orig.professor || "Professor a consultar"} · ${orig.horario_humano || orig.horario || "Horário não informado"}`),
+        ),
+        dest ? h("div", {},
+          h("strong", {}, `Destino: ${op.codigo_destino}-${op.turma_destino}`),
+          h("div", { class: "texto-suave" }, `${dest.professor || "Professor a consultar"} · ${dest.horario_humano || dest.horario || "Horário não informado"}`),
+          vagasD ? h("div", { class: "texto-suave" }, `Vagas observadas: ${vagasD.observadas ?? "?"} (${vagasD.origem}${vagasD.obsoleto ? " · cache antigo" : ""})`) : null,
+        ) : null,
+      );
+      const etapas = (op.eventos && op.eventos.length)
+        ? h("details", {},
+          h("summary", {}, `Histórico das etapas (${op.eventos.length})`),
+          h("ul", { class: "op-etapas" }, op.eventos.map((e) => h("li", {}, `${e.hora} · [${e.estado}] ${e.detalhe}`))),
+        )
+        : null;
       lista.append(h("div", { class: "op-card" },
         h("div", { class: "cartao-cabecalho" },
           h("strong", {}, `${op.tipo.toUpperCase()} · ${alvo} (${op.periodo})`),
           h("span", { class: `selo-estado estado-${op.estado}` }, op.estado_rotulo),
         ),
-        h("p", { class: "texto-suave" }, `${op.criado_em_txt} · ${op.dry_run ? "DRY RUN (simulação)" : "REAL"}${op.experimental ? " · EXPERIMENTAL" : ""}`),
+        h("p", { class: "texto-suave" }, `${op.criado_em_txt} · ${op.dry_run ? "DRY RUN (simulação)" : "REAL"}${op.experimental ? " · EXPERIMENTAL (não validado no SIGAA real)" : ""}`),
+        metaGrid,
         h("p", {}, op.mensagem),
+        etapas,
         botoes,
       ));
     });
   }
 
-  async function carregarCalendario() {
-    let r;
-    try { r = await api("GET", "/api/calendario"); } catch (e) { mostrarErro(e); return; }
-    $("#cal-status").textContent = `Semestre vigente: ${r.semestre_vigente} · Próximo: ${r.proximo_semestre} · Última consulta SAA: ${r.ultima_consulta_saa || "ainda não consultada"}`;
-    const ativas = limpar($("#cal-ativas"));
-    (r.janelas_ativas || []).forEach((j) => {
-      ativas.append(h("p", { class: "alerta alerta-info" }, `📌 Janela ativa agora (${j.periodo}): ${j.rotulo} (${j.inicio} até ${j.fim}) ${j.conferido ? "· Conferido" : "· Não conferido manualmente"}`));
-    });
-    const cont = limpar($("#cal-periodos"));
-    Object.entries(r.periodos || {}).forEach(([per, info]) => {
-      const card = h("div", { class: "cal-periodo" },
-        h("div", { class: "cartao-cabecalho" },
-          h("strong", {}, `Semestre ${per} · ${info.conferido ? "✅ Revisado manualmente" : "⚠️ Não conferido"}`),
+  function badgeSituacaoCal(sit) {
+    if (sit === "em_andamento") return h("span", { class: "selo-estado estado-confirmada" }, "Em andamento");
+    if (sit === "futuro") return h("span", { class: "selo-estado estado-planejada" }, "Futuro");
+    return h("span", { class: "selo-estado estado-desatualizada" }, "Encerrado");
+  }
+
+  function renderBlocoPeriodoCal(per, info, r) {
+    const tagSem = info.eh_vigente ? " · Semestre vigente" : (info.eh_proximo ? " · Próximo semestre" : "");
+    return h("div", { class: "cal-periodo" },
+      h("div", { class: "cartao-cabecalho" },
+        h("div", {},
+          h("strong", {}, `Semestre ${per}${tagSem}`),
+          h("div", { class: "texto-suave" }, `Fonte: ${info.fonte || r.fonte_oficial}`),
+        ),
+        h("div", { class: "acoes acoes-compactas" },
+          h("span", { class: `selo-estado ${info.conferido ? "estado-confirmada" : "estado-pendente"}` }, info.procedencia_rotulo || (info.conferido ? "Confirmado manualmente" : "Não conferido")),
           h("button", {
             type: "button", class: "botao botao-secundario botao-pequeno",
             onclick: async () => {
               const res = await acao("POST", "/api/calendario/confirmar", { periodo: per });
               if (res) { toast(`Calendário ${per} marcado como conferido.`, "sucesso"); carregarCalendario(); }
             },
-          }, "✅ Confirmar datas"),
+          }, info.conferido ? "✅ Reconfirmar" : "✅ Confirmar datas"),
         ),
-        h("p", { class: "texto-suave" }, `Fonte: ${info.fonte || r.fonte_oficial}`),
-        h("ul", {}, (info.janelas || []).map((j) => h("li", {}, `${(r.rotulos || {})[j.tipo] || j.tipo}: ${j.inicio} → ${j.fim}`))),
+      ),
+      h("ul", { class: "cal-lista-janelas" }, (info.janelas || []).map((j) => h("li", { class: j.situacao || "" },
+        h("div", {},
+          h("strong", {}, j.rotulo || (r.rotulos || {})[j.tipo] || j.tipo),
+          h("div", { class: "texto-suave" }, j.intervalo_br || `${j.inicio} — ${j.fim}`),
+        ),
+        badgeSituacaoCal(j.situacao),
+      ))),
+    );
+  }
+
+  async function carregarCalendario() {
+    let r;
+    try { r = await api("GET", "/api/calendario"); } catch (e) { mostrarErro(e); return; }
+    $("#cal-status").textContent = `Semestre vigente: ${r.semestre_vigente} · Próximo: ${r.proximo_semestre} · ${r.fuso || "Horário de Brasília"} · Última consulta SAA: ${r.ultima_consulta_saa || "ainda não consultada"}`;
+
+    const ativasWrap = limpar($("#cal-ativas"));
+    const destaques = [
+      ...(r.janelas_ativas || []).map((j) => ({ ...j, _ativo: true })),
+      ...(r.proximas_janelas || []).slice(0, 4).map((j) => ({ ...j, _ativo: false })),
+    ];
+    if (destaques.length) {
+      const grid = h("div", { class: "cal-destaques" }, destaques.map((j) => h("div", { class: `cal-evento-card${j._ativo ? " ativo" : ""}` },
+        h("div", { class: "cal-evento-topo" },
+          h("strong", {}, `${j.rotulo} (${j.periodo})`),
+          badgeSituacaoCal(j._ativo ? "em_andamento" : "futuro"),
+        ),
+        h("div", { class: "cal-evento-data" }, j.intervalo_br || `${j.inicio} — ${j.fim}`),
+        h("div", { class: "texto-suave" },
+          (j._ativo ? "Em andamento agora" : `Faltam ${j.dias_restantes} dia(s)`) + ` · ${j.procedencia_rotulo || (j.conferido ? "Confirmado" : "Não conferido")}`,
+        ),
+      )));
+      ativasWrap.append(h("h3", { class: "desemp-secao-titulo" }, "Destaques & Próximos Prazos"), grid);
+    }
+
+    const cont = limpar($("#cal-periodos"));
+    const entradas = Object.entries(r.periodos || {});
+    const atuais = entradas.filter(([, info]) => !info.semestre_passado);
+    const passados = entradas.filter(([, info]) => info.semestre_passado);
+
+    atuais.forEach(([per, info]) => cont.append(renderBlocoPeriodoCal(per, info, r)));
+    if (passados.length) {
+      const det = h("details", { class: "cal-passado" },
+        h("summary", {}, `Semestres anteriores (${passados.length}) — clique para expandir`),
+        ...passados.map(([per, info]) => renderBlocoPeriodoCal(per, info, r)),
       );
-      cont.append(card);
-    });
+      cont.append(det);
+    }
   }
 
   $$("#mat-abas [role=tab]").forEach((b) => b.addEventListener("click", () => {
@@ -480,7 +573,11 @@
   });
   $("#mat-sync-demo").addEventListener("click", async (ev) => {
     const r = await acao("POST", "/api/minha-matricula/sincronizar", { demo: true }, { botao: ev.currentTarget });
-    if (r) { toast(`Matrícula demo carregada (${r.quantidade} disciplinas).`, "sucesso"); carregarMinhaMatricula(); }
+    if (r) { toast(`Matrícula demo carregada (${r.quantidade} disciplinas em arquivo isolado).`, "sucesso"); carregarMinhaMatricula(); }
+  });
+  $("#mat-limpar-demo").addEventListener("click", async (ev) => {
+    const r = await acao("POST", "/api/minha-matricula/limpar-demo", {}, { botao: ev.currentTarget });
+    if (r) { toast("Matrícula de demonstração limpa.", "info"); carregarMinhaMatricula(); }
   });
   $("#mat-salvar-cumpridas").addEventListener("click", async (ev) => {
     const r = await acao("POST", "/api/minha-matricula/cumpridas", { cumpridas: $("#mat-cumpridas").value }, { botao: ev.currentTarget });
@@ -514,11 +611,20 @@
   // ═══════════════════════════════════════════════════════════════════════
   const bench = { timerProg: null, timerRec: null };
 
-  function cardMetrica(rotulo, valor, detalhe = "") {
+  function fmtNum(v, casas = 2) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return null;
+    return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: casas });
+  }
+
+  function cardMetrica(rotulo, valor, unidade = "", detalhe = "") {
+    const semDados = valor === null || valor === undefined || valor === "";
     return h("div", { class: "card-metrica" },
-      h("span", { class: "rotulo" }, rotulo),
-      h("strong", { class: "valor" }, valor === null || valor === undefined ? "—" : String(valor)),
-      detalhe ? h("span", { class: "detalhe texto-suave" }, detalhe) : null,
+      h("div", { class: "rotulo" }, rotulo),
+      h("div", { class: "valor-linha" },
+        h("strong", { class: `valor${semDados ? " sem-dados" : ""}` }, semDados ? "—" : String(valor)),
+        (!semDados && unidade) ? h("span", { class: "unidade" }, unidade) : null,
+      ),
+      detalhe ? h("div", { class: "detalhe" }, detalhe) : null,
     );
   }
 
@@ -527,28 +633,116 @@
     let r;
     try { r = await api("GET", "/api/desempenho/recursos"); } catch (e) { return; }
     const app = r.app || {}, sys = r.sistema || {}, mot = r.motor || {}, arm = r.armazenamento || {};
+
     const cApp = limpar($("#rec-cards-app"));
     cApp.append(
-      cardMetrica("CPU do SIGAA Sniper", app.cpu_atual_pct !== null ? `${app.cpu_atual_pct}%` : "Aguardando 2ª amostra", `Média: ${app.cpu_media_pct ?? "—"}% · Pico: ${app.cpu_pico_pct ?? "—"}%`),
-      cardMetrica("RAM do SIGAA Sniper", app.ram_atual_mb !== null ? `${app.ram_atual_mb} MB` : "Indisponível", `Média: ${app.ram_media_mb ?? "—"} · Pico: ${app.ram_pico_mb ?? "—"} MB`),
-      cardMetrica("Crescimento de RAM", app.crescimento_memoria_mb !== null ? `${app.crescimento_memoria_mb >= 0 ? "+" : ""}${app.crescimento_memoria_mb} MB` : "—", `Inicial: ${app.ram_inicial_mb ?? "—"} MB`),
-      cardMetrica("Threads / Uptime", `${app.threads} threads`, `Uptime app: ${Math.round(r.uptime_app_seg || 0)}s · PID ${r.pid}`),
-    );
-    const cSys = limpar($("#rec-cards-sys"));
-    cSys.append(
-      cardMetrica("CPU Total do PC", sys.cpu_total_pct !== null ? `${sys.cpu_total_pct}%` : "—", `${r.num_cpus_logicos} CPUs lógicos`),
-      cardMetrica("RAM do Computador", sys.ram ? `${sys.ram.percentual}%` : "—", sys.ram ? `${sys.ram.usada_mb} / ${sys.ram.total_mb} MB` : ""),
-      cardMetrica("Motor / Workers", mot.em_execucao ? `${mot.workers_ativos}/${mot.workers_total} ativos` : "Parado", `Tarefas: ${mot.tarefas_ativas} · Disjuntor: ${mot.disjuntor_estado}`),
-      cardMetrica("Latência / Erros / Reconex.", mot.latencia_recente_ms !== null ? `${mot.latencia_recente_ms} ms` : "—", `Erros: ${mot.erros_total} · Reconexões: ${mot.reconexoes}`),
-      cardMetrica("Disco e Bancos Locais", arm.disco ? `${arm.disco.livre_gb} GB livres` : "—", `Hist: ${arm.historico_mb} MB · Cat: ${arm.catalogo_mb} MB · Logs: ${arm.logs_mb} MB`),
+      cardMetrica(
+        "RAM do SIGAA Sniper",
+        fmtNum(app.ram_atual_mb, 2),
+        "MB",
+        `Média: ${fmtNum(app.ram_media_mb, 2) ?? "—"} MB · Pico: ${fmtNum(app.ram_pico_mb, 2) ?? "—"} MB`,
+      ),
+      cardMetrica(
+        "CPU do SIGAA Sniper",
+        app.cpu_atual_pct !== null ? fmtNum(app.cpu_atual_pct, 1) : "Coletando…",
+        app.cpu_atual_pct !== null ? "%" : "",
+        `Média: ${fmtNum(app.cpu_media_pct, 1) ?? "—"}% · Pico: ${fmtNum(app.cpu_pico_pct, 1) ?? "—"}%`,
+      ),
+      cardMetrica(
+        "Crescimento de Memória",
+        app.crescimento_memoria_mb !== null ? `${app.crescimento_memoria_mb >= 0 ? "+" : ""}${fmtNum(app.crescimento_memoria_mb, 2)}` : null,
+        "MB",
+        `RAM inicial: ${fmtNum(app.ram_inicial_mb, 2) ?? "—"} MB`,
+      ),
+      cardMetrica(
+        "Threads e Uptime",
+        String(app.threads ?? "—"),
+        "threads",
+        `Ativo há ${Math.round(r.uptime_app_seg || 0)} s · PID ${r.pid}`,
+      ),
     );
 
-    if (window.Graficos && Array.isArray(r.historico) && r.historico.length >= 2) {
-      const pts = r.historico.map((p, i) => [i, p.ram_app_mb || 0]);
-      window.Graficos.linhas($("#graf-rec-ram"), {
-        series: [{ nome: "RAM do processo (MB)", cor: "#3b82f6", pontos: pts }],
-        unidadeY: " MB", vazio: "Coletando amostras…",
-      });
+    const cSys = limpar($("#rec-cards-sys"));
+    cSys.append(
+      cardMetrica(
+        "CPU Total do Computador",
+        sys.cpu_total_pct !== null ? fmtNum(sys.cpu_total_pct, 1) : "Coletando…",
+        sys.cpu_total_pct !== null ? "%" : "",
+        `${r.num_cpus_logicos} CPUs lógicos detectados`,
+      ),
+      cardMetrica(
+        "RAM Total do Computador",
+        sys.ram ? fmtNum(sys.ram.percentual, 0) : null,
+        "%",
+        sys.ram ? `${fmtNum(sys.ram.usada_mb, 0)} / ${fmtNum(sys.ram.total_mb, 0)} MB usados` : "Indisponível neste SO",
+      ),
+      cardMetrica(
+        "RAM Disponível no PC",
+        sys.ram ? fmtNum(sys.ram.disponivel_mb / 1024, 2) : null,
+        "GB",
+        sys.ram ? `${fmtNum(sys.ram.disponivel_mb, 0)} MB livres no sistema` : "",
+      ),
+    );
+
+    const cMot = limpar($("#rec-cards-motor"));
+    cMot.append(
+      cardMetrica(
+        "Estado do Motor",
+        mot.em_execucao ? `${mot.workers_ativos}/${mot.workers_total}` : "Parado",
+        mot.em_execucao ? "workers" : "",
+        `Tarefas ativas: ${mot.tarefas_ativas ?? 0} · Disjuntor: ${mot.disjuntor_estado || "fechado"}`,
+      ),
+      cardMetrica(
+        "Latência & Estabilidade",
+        mot.latencia_recente_ms !== null ? fmtNum(mot.latencia_recente_ms, 1) : "—",
+        mot.latencia_recente_ms !== null ? "ms" : "",
+        `Erros: ${mot.erros_total ?? 0} · Reconexões: ${mot.reconexoes ?? 0}`,
+      ),
+      cardMetrica(
+        "Espaço Livre em Disco",
+        arm.disco ? fmtNum(arm.disco.livre_gb, 2) : null,
+        "GB",
+        arm.disco ? `${fmtNum(arm.disco.percentual, 1)}% em uso (${fmtNum(arm.disco.total_gb, 0)} GB total)` : "",
+      ),
+      cardMetrica(
+        "Bancos Locais & Logs",
+        fmtNum((arm.historico_mb || 0) + (arm.catalogo_mb || 0) + (arm.benchmarks_mb || 0) + (arm.logs_mb || 0), 2),
+        "MB",
+        `Hist: ${fmtNum(arm.historico_mb, 2)} · Cat: ${fmtNum(arm.catalogo_mb, 2)} · Bench: ${fmtNum(arm.benchmarks_mb, 2)} · Logs: ${fmtNum(arm.logs_mb, 2)} MB`,
+      ),
+    );
+
+    if (window.Graficos) {
+      const hist = Array.isArray(r.historico) ? r.historico : [];
+      const figRam = $("#graf-rec-ram");
+      const figCpu = $("#graf-rec-cpu");
+      if (hist.length >= 2) {
+        const ptsRam = hist.filter((p) => p.ram_app_mb !== null && p.ram_app_mb !== undefined).map((p) => [p.t, p.ram_app_mb]);
+        const ptsCpu = hist.filter((p) => p.cpu_app_pct !== null && p.cpu_app_pct !== undefined).map((p) => [p.t, p.cpu_app_pct]);
+        if (ptsRam.length >= 2) {
+          window.Graficos.serieTempo(figRam, {
+            series: [{ nome: "RAM do processo (MB)", cor: 1, pontos: ptsRam }],
+            tipo: "linha", unidade: " MB",
+            formatar: (v) => `${fmtNum(v, 2)} MB`,
+            vazio: "Aguardando amostras de RAM…",
+          });
+        } else {
+          window.Graficos.vazio(figRam, "Coletando amostras de RAM do processo (aguarde ~2,5s para a 2ª amostra)…");
+        }
+        if (ptsCpu.length >= 2) {
+          window.Graficos.serieTempo(figCpu, {
+            series: [{ nome: "CPU do processo (%)", cor: 2, pontos: ptsCpu }],
+            tipo: "linha", unidade: "%",
+            formatar: (v) => `${fmtNum(v, 1)}%`,
+            vazio: "Aguardando amostras de CPU…",
+          });
+        } else {
+          window.Graficos.vazio(figCpu, "Coletando amostras de CPU do processo (aguarde ~2,5s para a 2ª amostra)…");
+        }
+      } else {
+        window.Graficos.vazio(figRam, "Aguardando a 2ª amostra real (~2,5s) para desenhar o histórico de RAM…");
+        window.Graficos.vazio(figCpu, "Aguardando a 2ª amostra real (~2,5s) para desenhar o histórico de CPU…");
+      }
     }
   }
 
@@ -577,7 +771,7 @@
     const hist = r.historico || [];
     const tbody = limpar($("#bench-hist-linhas"));
     hist.forEach((b) => {
-      const tr = h("tr", { style: "cursor:pointer", onclick: () => renderResultadoBenchmark(b) },
+      const tr = h("tr", { class: "linha-clicavel", onclick: () => renderResultadoBenchmark(b) },
         h("td", {}, b.criado_em_txt),
         h("td", {}, b.id),
         h("td", {}, `v${b.versao}`),
@@ -588,7 +782,11 @@
       tbody.append(tr);
     });
     const selA = limpar($("#bench-comp-a")), selB = limpar($("#bench-comp-b"));
-    const opcoes = [{ id: "baseline-v6.2.0", rotulo: "Baseline v6.2.0 (referência medida)" }, ...hist.map((b) => ({ id: b.id, rotulo: `${b.id} (v${b.versao} · ${b.perfil})` }))];
+    const opcoes = [
+      { id: "baseline-v6.2.0", rotulo: "Baseline v6.2.0 (referência medida)" },
+      { id: "baseline-v7.0.0", rotulo: "Baseline v7.0.0 (referência medida)" },
+      ...hist.map((b) => ({ id: b.id, rotulo: `${b.id} (v${b.versao} · ${b.perfil})` })),
+    ];
     opcoes.forEach((o) => { selA.append(h("option", { value: o.id }, o.rotulo)); selB.append(h("option", { value: o.id }, o.rotulo)); });
     if (hist.length) {
       selB.value = hist[0].id;

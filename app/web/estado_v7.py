@@ -44,6 +44,21 @@ class EstadoV7Mixin:
         except Exception:
             pass
 
+    def _encerrar_v7(self) -> None:
+        """Cancela atualizações do catálogo e benchmarks ativos ao encerrar a Interface Web."""
+        self._cat_stop.set()
+        self._bench_stop.set()
+        for th in (self._cat_thread, self._bench_thread):
+            if th and th.is_alive():
+                try:
+                    th.join(timeout=2.0)
+                except Exception:
+                    pass
+
+    def _conta_hash_atual(self) -> str:
+        usuario = getattr(getattr(self, "sessao", None), "sigaa", None)
+        return mat_mod.hash_conta(getattr(usuario, "usuario", "") or "")
+
     # ── Catálogo Acadêmico ────────────────────────────────────────────────
 
     def catalogo_status(self) -> Dict[str, Any]:
@@ -84,6 +99,10 @@ class EstadoV7Mixin:
     def catalogo_popular_demo(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         periodo = str(dados.get("periodo") or "").strip() or None
         return cat_mod.popular_catalogo_demo(periodo=periodo)
+
+    def catalogo_limpar_demo(self) -> Dict[str, Any]:
+        removidas = cat_mod.limpar_demo_catalogo()
+        return {"ok": True, "removidas": removidas, "status": cat_mod.status_catalogo()}
 
     def catalogo_atualizar_iniciar(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         from app.web.estado import ErroApi
@@ -204,14 +223,19 @@ class EstadoV7Mixin:
                     "local": prim.get("local", ""),
                     "professor": prim.get("professor", ""),
                 })
-        ops = ops_mod.listar_operacoes(limite=50)
+        ops = ops_mod.listar_operacoes(limite=50, conta_hash=self._conta_hash_atual())
         with self.lock:
             mon = list(self.disciplinas)
         return mat_mod.visao_consolidada(
             disciplinas_monitoradas=mon,
             disciplinas_planejadas=planejadas,
             operacoes_academicas=ops,
+            conta_hash_esperada=self._conta_hash_atual(),
         )
+
+    def minha_matricula_limpar_demo(self) -> Dict[str, Any]:
+        mat_mod.limpar_demo()
+        return {"ok": True, "visao": self.minha_matricula_visao()}
 
     def minha_matricula_sincronizar(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         from app.web.estado import ErroApi
@@ -260,6 +284,8 @@ class EstadoV7Mixin:
                 periodo=str(dados.get("periodo") or ""),
                 dry_run=_bool(dados.get("dry_run", True)),
                 habilitar_trancamento_experimental=bool(cfg_ac.get("habilitar_trancamento_experimental", False)),
+                conta_hash=self._conta_hash_atual(),
+                motivo=str(dados.get("motivo") or ""),
             )
             return {"ok": True, "operacao": op}
         except ValueError as e:
@@ -285,6 +311,7 @@ class EstadoV7Mixin:
                 confirmado=True,
                 credenciais=self.sessao.sigaa,
                 urls=self.settings.get("urls"),
+                confirmar_etapa_destino=_bool(dados.get("confirmar_etapa_destino", False)),
             ))
             return {"ok": True, "operacao": res}
         except ValueError as e:
@@ -300,7 +327,7 @@ class EstadoV7Mixin:
     def academico_reconciliar(self, op_id: str) -> Dict[str, Any]:
         from app.web.estado import ErroApi
         try:
-            return {"ok": True, "operacao": ops_mod.reconciliar_operacao(op_id)}
+            return {"ok": True, "operacao": ops_mod.reconciliar_operacao(op_id, conta_hash=self._conta_hash_atual())}
         except ValueError as e:
             raise ErroApi(400, str(e))
 
@@ -326,6 +353,14 @@ class EstadoV7Mixin:
         if not plan_mod.remover_plano(plano_id):
             raise ErroApi(404, "Plano não encontrado.")
         return {"ok": True}
+
+    def planejador_duplicar(self, plano_id: str) -> Dict[str, Any]:
+        from app.web.estado import ErroApi
+        try:
+            plano = plan_mod.duplicar_plano(plano_id)
+            return {"ok": True, "plano": plano}
+        except ValueError as e:
+            raise ErroApi(400, str(e))
 
     def planejador_otimizar(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         from app.web.estado import ErroApi
@@ -454,6 +489,7 @@ class EstadoV7Mixin:
             "perfis": bench_mod.PERFIS_BENCHMARK,
             "cenarios": [{"id": k, "rotulo": r} for k, r in bench_mod.TODOS_CENARIOS],
             "baseline_v620": bench_mod.BASELINE_V620_REFERENCIA,
+            "baseline_v700": bench_mod.BASELINE_V700_REFERENCIA,
             "historico": bench_mod.listar_benchmarks(limite=50),
             "execucao": prog,
         }

@@ -855,6 +855,7 @@
                 <button type="button" class="botao botao-primario botao-pequeno" id="cat-atualizar">↻ Atualizar do SIGAA (Público)</button>
                 <button type="button" class="botao botao-secundario botao-pequeno" id="cat-cancelar" hidden>⏹️ Cancelar</button>
                 <button type="button" class="botao botao-fantasma botao-pequeno" id="cat-demo">🎓 Popular Demo Offline</button>
+                <button type="button" class="botao botao-fantasma botao-pequeno" id="cat-limpar-demo" hidden>🧹 Limpar Demo</button>
               </div>
             </div>
             <p class="texto-suave" id="cat-status-texto">Carregando estado do catálogo local…</p>
@@ -897,6 +898,7 @@
               </div>
               <div class="campo-linha">
                 <label class="expandir">Plano selecionado<select id="plan-select"></select></label>
+                <button type="button" class="botao botao-secundario botao-pequeno" id="plan-duplicar">📋 Duplicar</button>
                 <button type="button" class="botao botao-secundario botao-pequeno" id="plan-exportar">⬇️ Exportar</button>
                 <button type="button" class="botao botao-perigo-contorno botao-pequeno" id="plan-remover">🗑️</button>
               </div>
@@ -965,6 +967,7 @@
                 <div class="acoes acoes-compactas">
                   <button type="button" class="botao botao-primario botao-pequeno" id="mat-sync">↻ Sincronizar com o SIGAA</button>
                   <button type="button" class="botao botao-fantasma botao-pequeno" id="mat-sync-demo">🎓 Carregar Demo</button>
+                  <button type="button" class="botao botao-fantasma botao-pequeno" id="mat-limpar-demo" hidden>🧹 Limpar Demo</button>
                 </div>
               </div>
               <p class="texto-suave" id="mat-status">Nenhuma sincronização realizada ainda.</p>
@@ -977,7 +980,7 @@
                 </table>
               </div>
               <p class="vazio" id="mat-vazio" hidden>Nenhuma disciplina sincronizada ainda.</p>
-              <div class="campo-linha" style="margin-top:12px">
+              <div class="campo-linha mt-12">
                 <label class="expandir">Disciplinas já cumpridas (para pré-requisitos, separadas por vírgula)<input id="mat-cumpridas" type="text" placeholder="ex: CIC0004, MAT0025"></label>
                 <button type="button" class="botao botao-secundario botao-pequeno" id="mat-salvar-cumpridas">💾 Salvar cumpridas</button>
               </div>
@@ -1052,12 +1055,20 @@
                 <button type="button" class="botao botao-fantasma botao-pequeno" id="rec-atualizar">↻ Atualizar agora</button>
               </div>
               <p class="dica">Medições reais via API do sistema operacional (sem estimativas inventadas). O monitoramento não inicia nem mantém o motor de automação ativo quando parado.</p>
-              <div class="grade-cards" id="rec-cards-app"></div>
-              <h3>Sistema, Motor e Armazenamento</h3>
-              <div class="grade-cards" id="rec-cards-sys"></div>
-              <figure class="cartao grafico" id="graf-rec-ram" data-titulo="Histórico de RAM do processo (MB)">
-                <figcaption><h3>Histórico de RAM do processo SIGAA Sniper (MB)</h3></figcaption>
-              </figure>
+              <h3 class="desemp-secao-titulo">1. Consumo do SIGAA Sniper</h3>
+              <div class="grade-cards-desemp" id="rec-cards-app"></div>
+              <h3 class="desemp-secao-titulo">2. Consumo do Computador</h3>
+              <div class="grade-cards-desemp" id="rec-cards-sys"></div>
+              <h3 class="desemp-secao-titulo">3. Motor de Automação & Armazenamento</h3>
+              <div class="grade-cards-desemp" id="rec-cards-motor"></div>
+              <div class="grade-2">
+                <figure class="cartao grafico" id="graf-rec-ram" data-titulo="Histórico de RAM do processo (MB)">
+                  <figcaption><h3>Histórico de RAM do SIGAA Sniper (MB)</h3></figcaption>
+                </figure>
+                <figure class="cartao grafico" id="graf-rec-cpu" data-titulo="Histórico de CPU do processo (%)">
+                  <figcaption><h3>Histórico de CPU do SIGAA Sniper (%)</h3></figcaption>
+                </figure>
+              </div>
             </div>
           </div>
 
@@ -1093,7 +1104,7 @@
 
             <div class="cartao">
               <div class="cartao-cabecalho">
-                <h2>Comparação de Desempenho (v6.2.0 vs v7.0.0 e entre execuções)</h2>
+                <h2>Comparação de Desempenho (v6.2.0 vs v7.0.0 vs v7.1.0 e entre execuções)</h2>
                 <button type="button" class="botao botao-perigo-contorno botao-pequeno nao-imprimir" id="bench-apagar">🗑️ Limpar histórico</button>
               </div>
               <div class="campo-linha nao-imprimir">

@@ -1490,6 +1490,7 @@ class EstadoWeb(EstadoV7Mixin):
 
     def finalizar(self) -> None:
         """Chamado quando o servidor para: mesmo cuidado do _ao_fechar da GUI."""
+        self._encerrar_v7()
         if self._executor and self._executor.em_execucao():
             self._executor.parar()
             self._executor.aguardar(timeout=5)

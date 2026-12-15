@@ -196,10 +196,12 @@ def _montar_rotas(e: EstadoWeb):
         _Rota("POST", r"/api/catalogo/atualizar", corpo(e.catalogo_atualizar_iniciar)),
         _Rota("POST", r"/api/catalogo/atualizar/cancelar", sem_args(e.catalogo_atualizar_cancelar)),
         _Rota("POST", r"/api/catalogo/demo", corpo(e.catalogo_popular_demo)),
+        _Rota("POST", r"/api/catalogo/limpar-demo", sem_args(e.catalogo_limpar_demo)),
         _Rota("POST", r"/api/catalogo/adicionar", corpo(e.catalogo_adicionar_monitoramento)),
 
         _Rota("GET", r"/api/minha-matricula", sem_args(e.minha_matricula_visao)),
         _Rota("POST", r"/api/minha-matricula/sincronizar", corpo(e.minha_matricula_sincronizar)),
+        _Rota("POST", r"/api/minha-matricula/limpar-demo", sem_args(e.minha_matricula_limpar_demo)),
         _Rota("POST", r"/api/minha-matricula/cumpridas", corpo(e.minha_matricula_cumpridas)),
 
         _Rota("GET", r"/api/academico/operacoes", sem_args(e.academico_listar)),
@@ -212,6 +214,7 @@ def _montar_rotas(e: EstadoWeb):
         _Rota("GET", r"/api/planejador/planos", sem_args(e.planejador_listar)),
         _Rota("POST", r"/api/planejador/planos", corpo(e.planejador_salvar)),
         _Rota("POST", r"/api/planejador/planos/([A-Za-z0-9_-]{1,64})/remover", lambda m, _q, _d: e.planejador_remover(m.group(1))),
+        _Rota("POST", r"/api/planejador/planos/([A-Za-z0-9_-]{1,64})/duplicar", lambda m, _q, _d: e.planejador_duplicar(m.group(1))),
         _Rota("POST", r"/api/planejador/otimizar", corpo(e.planejador_otimizar)),
         _Rota("POST", r"/api/planejador/aplicar", corpo(e.planejador_aplicar_motor)),
         _Rota("POST", r"/api/planejador/importar", corpo(e.planejador_importar)),

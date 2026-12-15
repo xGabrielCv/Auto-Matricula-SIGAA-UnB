@@ -1241,65 +1241,405 @@ def menu_eventos():
 
 
 def menu_academico_v7():
-    """Acesso via terminal às funcionalidades da v7.0 (mesmo núcleo da Web/GUI)."""
+    """Acesso completo via terminal às funcionalidades acadêmicas e benchmarks (v7.1),
+    compartilhando exatamente os mesmos módulos `app/core/*` da Interface Web e GUI."""
+    import asyncio
     from app.core import benchmarks as bench_mod
     from app.core import calendario as cal_mod
     from app.core import catalogo as cat_mod
     from app.core import minha_matricula as mat_mod
+    from app.core import operacoes_academicas as ops_mod
     from app.core import planejador as plan_mod
     from app.core.resource_monitor import obter_monitor_recursos
+    from app.utils.paths import pasta_data
+
+    try:
+        ops_mod.reconciliar_apos_reinicio()
+    except Exception:
+        pass
 
     while True:
-        cabecalho("Ferramentas Acadêmicas & Benchmarks (v7.0)")
-        print("[1] 🔎 Pesquisar no Catálogo Acadêmico (ou popular demo)")
-        print("[2] 🎓 Minha Matrícula (visualizar / sincronizar demo)")
-        print("[3] 🗓️ Planejamento de Matrícula (listar / otimizar)")
-        print("[4] 📅 Calendário Acadêmico UnB (ver / exportar .ics)")
-        print("[5] ⚡ Desempenho em tempo real & Benchmark rápido (simulado)")
+        cabecalho("Ferramentas Acadêmicas & Benchmarks (v7.1)")
+        print("[1] 🔎 Catálogo Acadêmico (buscar / atualizar SIGAA / demo / monitorar)")
+        print("[2] 🎓 Minha Matrícula (ver grade / sincronizar SIGAA / demo / cumpridas)")
+        print("[3] 🔄 Operações Acadêmicas (Troca / Retirada / Trancamento / Reconciliar)")
+        print("[4] 🗓️ Planejamento de Matrícula (criar / otimizar / aplicar ao motor)")
+        print("[5] 📅 Calendário Acadêmico UnB (ver datas BR / SAA / confirmar / .ics)")
+        print("[6] ⚡ Desempenho em tempo real & Central de Benchmarks (simulado)")
         print("[0] Voltar")
         op = input("\nEscolha: ").strip()
         if op == "0" or not op:
             return
         if op == "1":
-            termo = input("Buscar no catálogo (ENTER = todos, 'demo' = popular demo): ").strip()
-            if termo.lower() == "demo":
-                r = cat_mod.popular_catalogo_demo()
-                print(f"\n✅ Catálogo demo populado com {r['turmas_salvas']} turmas.")
-            else:
-                r = cat_mod.buscar_catalogo(q=termo, limite=25)
-                print(f"\nEncontradas: {r['total']} (vagas em cache — última atualização: {r['status']['ultima_atualizacao'] or 'nunca'})")
-                for t in r["itens"]:
-                    print(f"  {t['codigo']}-{t['turma']} ({t['periodo']}) | {t['nome'][:35]} | {t['horario']} | vagas cache: {t['vagas_disponiveis']}/{t['vagas_ofertadas']}")
-            pausar()
+            _sub_catalogo_terminal(cat_mod)
         elif op == "2":
-            snap = mat_mod.carregar_snapshot()
-            print(f"\nSemestre: {snap['periodo']} | Sincronizada: {snap['sincronizado_em'] or 'nunca'} | {len(snap['disciplinas'])} disciplina(s)")
-            for d in snap["disciplinas"]:
-                print(f"  [{d['status']}] {d['codigo']}-{d['turma']} | {d['horario_humano'] or d['horario']} | {d['local']}")
-            if input("\nCarregar matrícula demo para teste? [s/N]: ").strip().lower() == "s":
-                mat_mod.sincronizar_demo()
-                print("✅ Matrícula demo carregada.")
-            pausar()
+            _sub_matricula_terminal(mat_mod, ops_mod)
         elif op == "3":
-            planos = plan_mod.carregar_planos()
-            print(f"\nPlanos salvos: {len(planos)}")
-            for p in planos:
-                print(f"  • {p['nome']} ({p['periodo']}) — {len(p.get('itens') or [])} disciplina(s)")
-            pausar()
+            _sub_operacoes_terminal(ops_mod, mat_mod)
         elif op == "4":
-            cal = cal_mod.resumo_calendario()
-            print(f"\nSemestre vigente: {cal['semestre_vigente']} | Próximo: {cal['proximo_semestre']}")
-            for j in cal["proximas_janelas"][:6]:
-                print(f"  • [{j['periodo']}] {j['rotulo']}: {j['inicio']} → {j['fim']}")
-            pausar()
+            _sub_planejamento_terminal(plan_mod, mat_mod)
         elif op == "5":
-            rec = obter_monitor_recursos().amostrar()
-            print(f"\nRAM processo: {rec['app']['ram_atual_mb']} MB | Threads: {rec['app']['threads']} | PID: {rec['pid']}")
-            if input("Executar benchmark rápido contra SIGAA simulado? [s/N]: ").strip().lower() == "s":
-                res = bench_mod.executar_benchmark(perfil="rapido")
-                print(f"\n✅ Benchmark {res['id']} concluído em {res['duracao_seg']}s ({res['status']}):")
-                for _k, v in res["resultados"].items():
-                    print(f"  • {v['rotulo']}: {'OK' if v.get('ok') else 'FALHA'} — {v.get('resumo') or v.get('erro')}")
+            _sub_calendario_terminal(cal_mod, pasta_data)
+        elif op == "6":
+            _sub_desempenho_terminal(bench_mod, obter_monitor_recursos, pasta_data)
+
+
+def _sub_catalogo_terminal(cat_mod):
+    import asyncio
+    while True:
+        st = cat_mod.status_catalogo()
+        cabecalho("🔎 Catálogo Acadêmico UnB")
+        print(f"Cache: {st['total_turmas']} turmas ({st['total_disciplinas']} disc.) · Vigente: {st['semestre_vigente']} · Atualizado: {st['ultima_atualizacao'] or 'nunca'}")
+        if st.get("contem_demo"):
+            print("⚠️  Contém turmas de DEMONSTRAÇÃO (fictícias).")
+        print("\n[1] Pesquisar e adicionar ao monitoramento  [2] Atualizar do SIGAA (Público)")
+        print("[3] Popular demo offline  [4] Limpar dados demo  [0] Voltar")
+        esc = input("\nEscolha: ").strip()
+        if esc in ("0", ""):
+            return
+        if esc == "1":
+            termo = input("Termo de busca (ENTER = todos): ").strip()
+            turno = input("Turno [M/T/N ou ENTER = todos]: ").strip().upper()
+            vagas = input("Somente com vagas no cache? [s/N]: ").strip().lower() == "s"
+            r = cat_mod.buscar_catalogo(q=termo, turno=turno, apenas_com_vagas=vagas, limite=25)
+            print(f"\nEncontradas: {r['total']} (vagas em cache — última atualização: {r['status']['ultima_atualizacao'] or 'nunca'})")
+            for idx, t in enumerate(r["itens"], start=1):
+                tag = " [DEMO]" if t.get("eh_demo") else ""
+                print(f"  [{idx:>2}] {t['codigo']}-{t['turma']} ({t['periodo']}) | {t['nome'][:34]}{tag} | {t['horario']} | vagas: {t['vagas_disponiveis']}/{t['vagas_ofertadas']}")
+            sel = input("\nNúmeros para monitorar (ex: 1,2 ou ENTER para pular): ").strip()
+            if sel:
+                disciplinas = carregar_disciplinas()
+                existentes = {d.chave() for d in disciplinas}
+                add = 0
+                for p in sel.split(","):
+                    if p.strip().isdigit():
+                        i = int(p.strip()) - 1
+                        if 0 <= i < len(r["itens"]):
+                            t = r["itens"][i]
+                            ch = f"{t['codigo']}-{t['turma']}"
+                            if ch not in existentes and int(t.get("departamento_id") or 0) > 0:
+                                disciplinas.append(Disciplina(
+                                    codigo=t["codigo"], turma=t["turma"], departamento=int(t["departamento_id"]),
+                                    professor=t.get("professor", ""), nome=t.get("nome", ""), horario=t.get("horario", ""),
+                                    local=t.get("local", ""), creditos=int(t.get("creditos") or 4), periodo=t.get("periodo", ""),
+                                ))
+                                existentes.add(ch)
+                                add += 1
+                if add:
+                    salvar_disciplinas(disciplinas)
+                print(f"✅ {add} turma(s) adicionada(s) ao monitoramento.")
+            pausar()
+        elif esc == "2":
+            disciplinas = carregar_disciplinas()
+            padrao = sorted({d.departamento for d in disciplinas if d.departamento > 0}) or [508, 518, 673]
+            raw = input(f"IDs dos departamentos (ENTER = {','.join(map(str, padrao))}): ").strip()
+            deptos = [int(x) for x in raw.split(",") if x.strip().isdigit()] if raw else padrao
+            print(f"Atualizando {len(deptos)} departamento(s) do portal público do SIGAA...")
+            try:
+                res = asyncio.run(cat_mod.atualizar_catalogo_sigaa(deptos))
+                print(f"✅ Concluído: {res['turmas_salvas']} turma(s) salva(s), {len(res['erros'])} erro(s).")
+            except Exception as e:
+                print(f"❌ Erro: {e}")
+            pausar()
+        elif esc == "3":
+            r = cat_mod.popular_catalogo_demo()
+            print(f"✅ Catálogo demo populado com {r['turmas_salvas']} turmas.")
+            pausar()
+        elif esc == "4":
+            n = cat_mod.limpar_demo_catalogo()
+            print(f"✅ {n} turma(s) demo removida(s).")
+            pausar()
+
+
+def _sub_matricula_terminal(mat_mod, ops_mod):
+    import asyncio
+    while True:
+        sessao = obter_sessao()
+        conta = mat_mod.hash_conta(sessao.sigaa.usuario)
+        vis = mat_mod.visao_consolidada(
+            disciplinas_monitoradas=carregar_disciplinas(),
+            operacoes_academicas=ops_mod.listar_operacoes(20, conta_hash=conta),
+            conta_hash_esperada=conta,
+        )
+        snap = vis["snapshot"]
+        cabecalho("🎓 Minha Matrícula")
+        tag_demo = " [DEMO / SIMULADA]" if snap.get("simulada") else ""
+        print(f"Semestre: {snap['periodo']} · {len(snap['disciplinas'])} disc. · {snap['carga_horaria_total']}h ({snap['creditos_total']} créd.) · Sinc: {snap['sincronizado_em'] or 'nunca'}{tag_demo}\n")
+        for d in snap["disciplinas"]:
+            print(f"  [{d['status'].upper()}] {d['codigo']}-{d['turma']} — {d['nome'][:34]} | {d['horario_humano'] or d['horario']} | {d['local']}")
+        conflitos = (vis["grade_completa"] or {}).get("conflitos") or []
+        if conflitos:
+            print("\n⚠️  CONFLITOS:")
+            for c in conflitos:
+                print(f"  • {c['descricao']}")
+        print("\n[1] Sincronizar com SIGAA (real)  [2] Carregar Demo  [3] Limpar Demo")
+        print("[4] Editar disciplinas cumpridas  [5] Ver grade semanal  [0] Voltar")
+        esc = input("\nEscolha: ").strip()
+        if esc in ("0", ""):
+            return
+        if esc == "1":
+            if not sessao.sigaa.usuario or not sessao.sigaa.senha:
+                print("❌ Preencha matrícula e senha em Credenciais antes de sincronizar.")
+            else:
+                try:
+                    r = asyncio.run(mat_mod.sincronizar_com_sigaa(sessao.sigaa, urls=carregar_settings().get("urls")))
+                    print(f"✅ Sincronizado: {r['quantidade']} disciplina(s).")
+                except Exception as e:
+                    print(f"❌ {e}")
+            pausar()
+        elif esc == "2":
+            mat_mod.sincronizar_demo()
+            print("✅ Matrícula demo carregada (em arquivo isolado).")
+            pausar()
+        elif esc == "3":
+            mat_mod.limpar_demo()
+            print("✅ Matrícula demo limpa.")
+            pausar()
+        elif esc == "4":
+            atuais = ", ".join(snap.get("cumpridas") or [])
+            novo = input(f"Códigos cumpridos separados por vírgula [{atuais}]: ").strip()
+            if novo:
+                s2 = mat_mod.salvar_cumpridas([c.strip() for c in novo.split(",") if c.strip()])
+                print(f"✅ {len(s2['cumpridas'])} cumprida(s) salva(s).")
+            pausar()
+        elif esc == "5":
+            print("\nGrade Semanal:")
+            for l in (vis["grade_completa"] or {}).get("linhas") or []:
+                if l.get("vazio"):
+                    continue
+                cel = [f"{nm}: " + ",".join(f"{it['codigo']}-{it['turma']}" for it in l["dias"][dk])
+                       for dk, nm in (("2", "Seg"), ("3", "Ter"), ("4", "Qua"), ("5", "Qui"), ("6", "Sex"), ("7", "Sáb"))
+                       if l["dias"].get(dk)]
+                print(f"  {l['rotulo']} ({l['faixa']}) -> " + " | ".join(cel))
+            pausar()
+
+
+def _sub_operacoes_terminal(ops_mod, mat_mod):
+    import asyncio
+    while True:
+        sessao = obter_sessao()
+        conta = mat_mod.hash_conta(sessao.sigaa.usuario)
+        settings = carregar_settings()
+        tranc_ativo = bool((settings.get("academico") or {}).get("habilitar_trancamento_experimental", False))
+        ops = ops_mod.listar_operacoes(20, conta_hash=conta)
+        cabecalho("🔄 Operações Acadêmicas (Troca / Retirada / Trancamento)")
+        if not ops:
+            print("(nenhuma operação registrada)\n")
+        for i, o in enumerate(ops, start=1):
+            alvo = f"{o['codigo_origem']}-{o['turma_origem']} → {o['codigo_destino']}-{o['turma_destino']}" if o["tipo"] == "troca" else f"{o['codigo_origem']}-{o['turma_origem']}"
+            print(f"  [{i:>2}] {o['id']} | {o['tipo'].upper():<11} | {alvo:<22} | {'DRY' if o['dry_run'] else 'REAL':<4} | {o['estado_rotulo']}")
+        print(f"\nTrancamento experimental: {'ATIVO' if tranc_ativo else 'DESABILITADO'}")
+        print("[1] Preparar operação  [2] Executar operação  [3] Cancelar  [4] Reconciliar  [5] Alternar trancamento exp.  [0] Voltar")
+        esc = input("\nEscolha: ").strip()
+        if esc in ("0", ""):
+            return
+        if esc == "1":
+            tipo = input("Tipo [troca / retirada / trancamento]: ").strip().lower()
+            co = input("Código origem (ex: CIC0090): ").strip().upper()
+            to = input("Turma origem (ex: 01): ").strip()
+            cd, td = "", ""
+            if tipo == "troca":
+                cd = input(f"Código destino (ENTER = {co}): ").strip().upper() or co
+                td = input("Turma destino (ex: 02): ").strip()
+            dry = input("Manter DRY RUN (simulação)? [S/n]: ").strip().lower() != "n"
+            try:
+                op = ops_mod.preparar_operacao(
+                    tipo=tipo, codigo_origem=co, turma_origem=to, codigo_destino=cd, turma_destino=td,
+                    dry_run=dry, habilitar_trancamento_experimental=tranc_ativo, conta_hash=conta,
+                )
+                print(f"✅ Operação {op['id']} preparada (estado: {op['estado_rotulo']}).")
+            except ValueError as e:
+                print(f"❌ {e}")
+            pausar()
+        elif esc == "2":
+            n = input("Número da operação para executar: ").strip()
+            if n.isdigit() and 1 <= int(n) <= len(ops):
+                o = ops[int(n) - 1]
+                print("\nRiscos e verificações:")
+                for r in o.get("riscos") or []:
+                    print(f"  • {r}")
+                if input(f"\nConfirmar execução ({'DRY RUN' if o['dry_run'] else 'REAL / IRREVERSÍVEL'})? [s/N]: ").strip().lower() == "s":
+                    try:
+                        res = asyncio.run(ops_mod.executar_operacao(o["id"], confirmado=True, credenciais=sessao.sigaa, urls=settings.get("urls")))
+                        print(f"\n[{res['estado_rotulo']}] {res['mensagem']}")
+                    except Exception as e:
+                        print(f"❌ {e}")
+            pausar()
+        elif esc == "3":
+            n = input("Número da operação para cancelar: ").strip()
+            if n.isdigit() and 1 <= int(n) <= len(ops):
+                try:
+                    ops_mod.cancelar_operacao(ops[int(n) - 1]["id"])
+                    print("✅ Operação cancelada.")
+                except ValueError as e:
+                    print(f"❌ {e}")
+            pausar()
+        elif esc == "4":
+            n = input("Número da operação para reconciliar: ").strip()
+            if n.isdigit() and 1 <= int(n) <= len(ops):
+                try:
+                    res = ops_mod.reconciliar_operacao(ops[int(n) - 1]["id"], conta_hash=conta)
+                    print(f"[{res['estado_rotulo']}] {res['mensagem']}")
+                except ValueError as e:
+                    print(f"❌ {e}")
+            pausar()
+        elif esc == "5":
+            ac = dict(settings.get("academico") or {})
+            ac["habilitar_trancamento_experimental"] = not tranc_ativo
+            settings["academico"] = ac
+            salvar_settings(settings)
+            print(f"✅ Trancamento experimental agora está {'ATIVO' if ac['habilitar_trancamento_experimental'] else 'DESABILITADO'}.")
+            pausar()
+
+
+def _sub_planejamento_terminal(plan_mod, mat_mod):
+    while True:
+        planos = plan_mod.carregar_planos()
+        cabecalho("🗓️ Planejamento Acadêmico")
+        if not planos:
+            print("(nenhum plano salvo)\n")
+        for i, p in enumerate(planos, start=1):
+            print(f"  [{i}] {p['nome']} ({p['periodo']}) — {len(p.get('itens') or [])} disciplina(s)")
+        print("\n[1] Criar novo plano  [2] Otimizar plano  [3] Aplicar plano ao monitoramento  [4] Duplicar  [5] Remover  [0] Voltar")
+        esc = input("\nEscolha: ").strip()
+        if esc in ("0", ""):
+            return
+        if esc == "1":
+            nome = input("Nome do plano: ").strip() or "Plano Terminal"
+            cods = [c.strip().upper() for c in input("Códigos separados por vírgula (ex: CIC0090, FGA0158): ").split(",") if c.strip()]
+            itens = [{"codigo": c, "prioridade": "normal", "obrigatoria": False} for c in cods]
+            salvo = plan_mod.salvar_plano({"nome": nome, "itens": itens})
+            print(f"✅ Plano '{salvo['nome']}' salvo com {len(salvo['itens'])} disciplina(s).")
+            pausar()
+        elif esc == "2" and planos:
+            n = input("Número do plano: ").strip()
+            if n.isdigit() and 1 <= int(n) <= len(planos):
+                snap = mat_mod.carregar_snapshot()
+                res = plan_mod.otimizar_plano(planos[int(n) - 1], grade_fixa=snap.get("disciplinas") or (), cumpridas=snap.get("cumpridas") or ())
+                est = res["estatisticas"]
+                print(f"\nOtimização ({'exata' if est.get('exata') else 'aproximada'}) em {est['tempo_ms']} ms ({est['nos_explorados']} nós):")
+                for i, sol in enumerate(res["solucoes"], start=1):
+                    m = sol["metricas"]
+                    print(f"\nOpção #{i}: {len(sol['escolhidas'])} disc., {sol['creditos_planejados']} créd., {m['dias_campus']} dias, {m['janelas_min']} min janelas")
+                    for e in sol["escolhidas"]:
+                        print(f"  • {e['codigo']}-{e['turma']} ({e['horario_humano'] or e['horario']}) — {e['professor']}")
+            pausar()
+        elif esc == "3" and planos:
+            n = input("Número do plano para aplicar ao monitoramento: ").strip()
+            if n.isdigit() and 1 <= int(n) <= len(planos):
+                snap = mat_mod.carregar_snapshot()
+                conv = plan_mod.converter_plano_para_motor(planos[int(n) - 1], matriculadas=snap.get("disciplinas") or ())
+                novas = conv["disciplinas"]
+                if not novas:
+                    print("Nenhuma disciplina nova para adicionar.")
+                elif input(f"Adicionar {len(novas)} turma(s) ao monitoramento (sem iniciar execução)? [s/N]: ").strip().lower() == "s":
+                    disciplinas = carregar_disciplinas()
+                    existentes = {d.chave() for d in disciplinas}
+                    add = 0
+                    for d in novas:
+                        if d.chave() not in existentes:
+                            disciplinas.append(d)
+                            existentes.add(d.chave())
+                            add += 1
+                    if add:
+                        salvar_disciplinas(disciplinas)
+                    print(f"✅ {add} turma(s) adicionada(s).")
+            pausar()
+        elif esc == "4" and planos:
+            n = input("Número do plano para duplicar: ").strip()
+            if n.isdigit() and 1 <= int(n) <= len(planos):
+                c = plan_mod.duplicar_plano(planos[int(n) - 1]["id"])
+                print(f"✅ Duplicado como '{c['nome']}'.")
+            pausar()
+        elif esc == "5" and planos:
+            n = input("Número do plano para remover: ").strip()
+            if n.isdigit() and 1 <= int(n) <= len(planos):
+                plan_mod.remover_plano(planos[int(n) - 1]["id"])
+                print("✅ Plano removido.")
+            pausar()
+
+
+def _sub_calendario_terminal(cal_mod, pasta_data):
+    while True:
+        cal = cal_mod.resumo_calendario()
+        cabecalho("📅 Calendário Acadêmico UnB")
+        print(f"Vigente: {cal['semestre_vigente']} · Próximo: {cal['proximo_semestre']} · {cal['fuso']}")
+        print(f"Última consulta SAA: {cal['ultima_consulta_saa'] or 'ainda não consultada'}\n")
+        if cal["janelas_ativas"]:
+            print("📌 Em andamento agora:")
+            for j in cal["janelas_ativas"]:
+                print(f"  • [{j['periodo']}] {j['rotulo']}: {j['intervalo_br']} ({j['procedencia_rotulo']})")
+            print()
+        print("🗓️ Próximos eventos:")
+        for j in cal["proximas_janelas"][:6]:
+            print(f"  • [{j['periodo']}] {j['rotulo']}: {j['intervalo_br']} (em {j['dias_restantes']}d · {j['procedencia_rotulo']})")
+        print("\n[1] Consultar página da SAA  [2] Confirmar datas do semestre vigente  [3] Exportar .ics  [0] Voltar")
+        esc = input("\nEscolha: ").strip()
+        if esc in ("0", ""):
+            return
+        if esc == "1":
+            try:
+                r = cal_mod.atualizar_calendario_saa()
+                print(f"✅ SAA consultada: {r['documentos']} documento(s), {len(r['mudancas'])} mudança(s).")
+            except Exception as e:
+                print(f"❌ {e}")
+            pausar()
+        elif esc == "2":
+            cal_mod.confirmar_revisao_calendario(cal["semestre_vigente"])
+            print(f"✅ Datas de {cal['semestre_vigente']} confirmadas manualmente.")
+            pausar()
+        elif esc == "3":
+            pasta = os.path.join(pasta_data(), "exportacoes")
+            os.makedirs(pasta, exist_ok=True)
+            destino = os.path.join(pasta, "calendario_unb.ics")
+            with open(destino, "w", encoding="utf-8", newline="") as f:
+                f.write(cal_mod.exportar_ics())
+            print(f"✅ Exportado para: {destino}")
+            pausar()
+
+
+def _sub_desempenho_terminal(bench_mod, obter_monitor_recursos, pasta_data):
+    while True:
+        rec = obter_monitor_recursos().amostrar()
+        app_m, sys_m, arm = rec["app"], rec["sistema"], rec["armazenamento"]
+        cabecalho("⚡ Desempenho & Benchmarks (100% Simulado)")
+        print(f"SIGAA Sniper (PID {rec['pid']}): RAM={app_m['ram_atual_mb']} MB (pico={app_m['ram_pico_mb']} MB) | CPU={app_m['cpu_atual_pct']}% | Threads={app_m['threads']}")
+        if sys_m.get("ram"):
+            print(f"Computador: RAM={sys_m['ram']['usada_mb']}/{sys_m['ram']['total_mb']} MB ({sys_m['ram']['percentual']}%) | CPU={sys_m['cpu_total_pct']}%")
+        print(f"Armazenamento: Hist={arm['historico_mb']} MB | Cat={arm['catalogo_mb']} MB | Bench={arm['benchmarks_mb']} MB | Logs={arm['logs_mb']} MB")
+        print("\n[1] Benchmark Rápido  [2] Benchmark Padrão  [3] Comparar último c/ v6.2.0  [4] Exportar último CSV  [0] Voltar")
+        esc = input("\nEscolha: ").strip()
+        if esc in ("0", ""):
+            return
+        if esc in ("1", "2"):
+            perfil = "rapido" if esc == "1" else "padrao"
+            print(f"Executando benchmark '{perfil}' contra SIGAA simulado...")
+            res = bench_mod.executar_benchmark(perfil=perfil)
+            print(f"\n✅ {res['id']} concluído em {res['duracao_seg']}s ({res['status']}):")
+            for _k, v in res["resultados"].items():
+                print(f"  • {v['rotulo']}: {'OK' if v.get('ok') else 'FALHA'} — {v.get('resumo') or v.get('erro')}")
+            pausar()
+        elif esc == "3":
+            hist = bench_mod.listar_benchmarks(limite=1)
+            if not hist:
+                print("Execute um benchmark primeiro.")
+            else:
+                comp = bench_mod.comparar_benchmarks("baseline-v6.2.0", hist[0]["id"])
+                for l in comp["linhas"]:
+                    print(f"  • {l['metrica']}: v6.2.0={l['valor_a']} → atual={l['valor_b']} ({l['delta_pct']}% · {l['status']})")
+            pausar()
+        elif esc == "4":
+            hist = bench_mod.listar_benchmarks(limite=1)
+            if not hist:
+                print("Nenhum benchmark salvo.")
+            else:
+                pasta = os.path.join(pasta_data(), "exportacoes")
+                os.makedirs(pasta, exist_ok=True)
+                dados, _mime, nome = bench_mod.exportar_benchmarks("csv", hist[0]["id"])
+                destino = os.path.join(pasta, nome)
+                with open(destino, "wb") as f:
+                    f.write(dados)
+                print(f"✅ Exportado para: {destino}")
             pausar()
 
 

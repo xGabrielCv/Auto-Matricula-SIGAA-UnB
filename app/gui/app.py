@@ -259,6 +259,12 @@ class SniperApp(tk.Tk):
                 return
             self._executor.parar()
             self._executor.aguardar(timeout=5)
+        for tela in self._telas.values():
+            if hasattr(tela, "encerrar_tarefas"):
+                try:
+                    tela.encerrar_tarefas()
+                except Exception:
+                    pass
         encerrar_sessao()  # apaga credenciais da memória antes de fechar
         self.destroy()
 
