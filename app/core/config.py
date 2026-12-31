@@ -42,8 +42,10 @@ URLS_SIGAA_PADRAO: Dict[str, str] = {
 PADROES_SETTINGS: Dict[str, Any] = {
     "versao": VERSAO_CONFIG,
     "modo": "monitoramento",          # "matricula" | "monitoramento"
-    "num_workers": 20,
-    "intervalo_busca": 0.3,
+    # Perfil "Moderado" em instalações novas (até a 7.1 era 20/0,3, classificado como carga alta).
+    # Quem já tem settings.json continua com os valores que escolheu.
+    "num_workers": 8,
+    "intervalo_busca": 0.8,
     "timeout_req": 10,
     "dry_run": True,                   # começa seguro por padrão; o usuário desliga conscientemente
     "agendar_inicio": None,            # "DD/MM/AAAA HH:MM:SS" ou None
@@ -52,6 +54,10 @@ PADROES_SETTINGS: Dict[str, Any] = {
     "janela": {"ativa": False, "inicio": "07:00", "fim": "23:00", "dias": [0, 1, 2, 3, 4, 5, 6]},  # fora dela, pausa (035)
     "agendamento_relogio_sigaa": False,  # agenda pelo horário do servidor do SIGAA, não do PC (038)
     "verificacao_previa": True,        # confere login e disciplinas antes de soltar os workers (040)
+    "limite_matriculas": 0,            # encerra depois de garantir N turmas (0 = processa a lista toda)
+    "manter_acordado": True,           # adia a suspensão do Windows durante a execução
+    # O que abrir ao iniciar o programa: "web" | "gui" | "menu"; a contagem dá tempo de cair no menu.
+    "abertura": {"modo": "web", "contagem_seg": 5},
     "abrir_dashboard_ao_iniciar": True,
     "urls": dict(URLS_SIGAA_PADRAO),
     "debug": {"nivel_log_console": "INFO"},  # "INFO" | "DEBUG" — só afeta o console, nunca o arquivo
@@ -61,10 +67,13 @@ PADROES_SETTINGS: Dict[str, Any] = {
         "alarme_ativo": False,
         "eventos": {
             "vaga_detectada": True,
+            "vaga_fechada": False,
             "matricula_sucesso": True,
+            "matricula_incerta": True,
             "matricula_falha": False,
             "matricula_bloqueada": True,
             "erro_critico": False,
+            "parada_seguranca": True,
             # Fase 5: alertas de degradação (058/090), worker recriado (057) e resumos (052).
             "alerta_limiar": True,
             "worker_reiniciado": False,
@@ -79,6 +88,10 @@ PADROES_SETTINGS: Dict[str, Any] = {
         "email_ativo": False,
         "email": {"servidor": "", "porta": 587, "usuario": "", "destinatario": "", "remetente": "", "seguranca": "starttls"},
         "alarme": {"repeticoes": 3, "duracao_seg": 20},
+        "vaga_repetir_min": 5,         # vaga que continua aberta: avisa de novo a cada N minutos (0 = só quando muda)
+        "incluir_link": True,
+        "silencio": {"ativo": False, "inicio": "23:00", "fim": "07:00"},
+        "telegram_comandos": False,    # /status, /pausar... durante a execução, só do chat configurado
         "limite_notificacoes_janela": 5,
         "janela_notificacoes_seg": 300,
     },
@@ -87,7 +100,7 @@ PADROES_SETTINGS: Dict[str, Any] = {
     "historico": {"ativo": True, "dias_retencao": 180},
     # Proteção de carga (Fase 4): teto de buscas/s do programa inteiro (0 = sem teto),
     # logins simultâneos no CAS e disjuntor que pausa as buscas quando o SIGAA fica instável.
-    "protecao": {"limite_req_por_seg": 20, "logins_simultaneos": 3, "disjuntor": True},
+    "protecao": {"limite_req_por_seg": 20, "logins_simultaneos": 3, "disjuntor": True, "ritmo_adaptativo": True},
     # Desde a 6.1.0: ao abrir, o Dashboard e a Central de Logs começam vazios (nenhuma execução
     # em andamento). Ligado, mostram os dados da última execução, marcados como recuperados.
     "carregar_ultima_execucao": False,
@@ -216,10 +229,11 @@ SECOES_RESTAURAVEIS = ["monitoramento", "dashboard", "notificacoes", "avancado",
 
 _CHAVES_POR_SECAO: Dict[str, List[str]] = {
     "monitoramento": ["modo", "dry_run", "agendar_inicio", "num_workers", "intervalo_busca", "timeout_req",
-                      "agendar_fim", "janela", "agendamento_relogio_sigaa", "verificacao_previa"],
+                      "agendar_fim", "janela", "agendamento_relogio_sigaa", "verificacao_previa", "limite_matriculas"],
     "dashboard": ["abrir_dashboard_ao_iniciar", "carregar_ultima_execucao"],
     "notificacoes": ["notificacoes"],
-    "avancado": ["logs", "json_audit", "debug", "web", "historico", "protecao", "alertas", "interface", "atualizacoes"],
+    "avancado": ["logs", "json_audit", "debug", "web", "historico", "protecao", "alertas", "interface", "atualizacoes",
+                 "manter_acordado", "abertura"],
     "urls": ["urls"],
 }
 
@@ -244,8 +258,8 @@ def validar_settings(settings: Dict[str, Any]) -> List[str]:
     lança exceção — o chamador decide se bloqueia o início ou só avisa."""
     # Fase 7 (044): as faixas de todos os campos numéricos vêm de um esquema único,
     # o mesmo que a interface gráfica e a Web usam nos seus campos.
-    from app.core.esquema import problemas_numericos
-    problemas = problemas_numericos(settings)
+    from app.core.esquema import problemas_numericos, problemas_opcoes
+    problemas = problemas_numericos(settings) + problemas_opcoes(settings)
 
     if settings.get("modo") not in ("matricula", "monitoramento"):
         problemas.append(f"Modo de execução inválido: {settings.get('modo')!r} (esperado 'matricula' ou 'monitoramento').")
@@ -462,10 +476,10 @@ def interpretar_lote(texto: str, existentes: List[Disciplina]) -> List[Dict[str,
 PRESETS_CARGA: Dict[str, Dict[str, Any]] = {
     "leve": {"rotulo": "Leve", "num_workers": 4, "intervalo_busca": 1.5,
              "descricao": "Acompanhar vagas com calma. Menor carga e menor risco de bloqueio."},
-    "moderado": {"rotulo": "Moderado", "num_workers": 8, "intervalo_busca": 0.8,
+    "moderado": {"rotulo": "Moderado (recomendado)", "num_workers": 8, "intervalo_busca": 0.8,
                  "descricao": "Equilíbrio entre tempo de reação e carga."},
-    "padrao": {"rotulo": "Intenso (padrão original)", "num_workers": 20, "intervalo_busca": 0.3,
-               "descricao": "Valores originais do projeto. Reação mais rápida, carga bem mais alta."},
+    "padrao": {"rotulo": "Intenso", "num_workers": 20, "intervalo_busca": 0.3,
+               "descricao": "Reação mais rápida, carga bem mais alta. Era o padrão até a 7.1."},
 }
 
 # Para a estimativa: cada worker faz uma busca por disciplina ativa e dorme o

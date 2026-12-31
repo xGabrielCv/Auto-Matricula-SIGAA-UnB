@@ -28,6 +28,8 @@ MARCANTES = {
     "login_ok": "login", "login_erro": "login", "sessao_expirada": "login",
     "vaga_detectada": "vagas", "grupo_dispensado": "vagas",
     "tentativa_iniciada": "tentativas", "tentativa_etapa": "tentativas", "tentativa_concluida": "tentativas",
+    "matricula_incerta": "tentativas", "matricula_conferida": "tentativas", "confirmacao_nao_enviada": "tentativas",
+    "limite_matriculas": "execucao",
     "matricula_sucesso": "tentativas", "matricula_bloqueada": "tentativas", "matricula_falha": "tentativas",
     "classificacao_resposta": "tentativas", "resposta_erro_sigaa": "tentativas",
     "confirmacao_nao_detectada": "tentativas", "dump_salvo": "tentativas",

@@ -198,9 +198,9 @@ def test_grupo_de_alternativas_dispensa_as_outras_turmas(sigaa):  # noqa: F811
 
 def test_prioridade_baixa_e_consultada_menos(sigaa):  # noqa: F811
     sigaa.vagas = 0
-    motor, _ = _motor([["FGA0211", "01", 673, "", "normal"], ["FGA0211", "03", 673, "", "baixa"]], modo="monitoramento")
+    motor, _ = _motor([["FGA0211", "01", 673, "", "normal"], ["FGA0212", "03", 673, "", "baixa"]], modo="monitoramento")
     rodar_ate(motor, lambda m: m.estado_alvos["FGA0211-01"]["buscas"] >= 12)
-    normal, baixa = motor.estado_alvos["FGA0211-01"]["buscas"], motor.estado_alvos["FGA0211-03"]["buscas"]
+    normal, baixa = motor.estado_alvos["FGA0211-01"]["buscas"], motor.estado_alvos["FGA0212-03"]["buscas"]
     assert 1 <= baixa <= normal / 2
 
 

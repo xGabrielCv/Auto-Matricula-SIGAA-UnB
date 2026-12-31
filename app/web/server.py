@@ -100,6 +100,36 @@ def _janela_dias(q) -> Optional[int]:
         return None
 
 
+def _download(e: EstadoWeb, caminho: str, q: Dict[str, Any]) -> Optional[Callable[[], Tuple[bytes, str, str]]]:
+    """Função que produz (conteúdo, tipo, nome do arquivo) para as rotas de download, ou None."""
+    def campo(nome: str, padrao: str = "") -> str:
+        return q.get(nome, [padrao])[0]
+
+    def com_tipo(par: Tuple[bytes, str], tipo: str) -> Tuple[bytes, str, str]:
+        return par[0], tipo, par[1]
+
+    def log() -> Tuple[bytes, str, str]:
+        arquivo = e.caminho_log()
+        if not os.path.exists(arquivo):
+            raise ErroApi(HTTPStatus.NOT_FOUND, "O arquivo de log ainda não existe (nenhuma execução foi feita).")
+        from app.core.suporte import redigir_texto
+        with open(arquivo, "r", encoding="utf-8", errors="replace") as f:
+            return redigir_texto(f.read(), e.sessao.sigaa).encode("utf-8"), json_, "sigaa_sniper_audit.json"
+
+    json_, ics = "application/json; charset=utf-8", "text/calendar; charset=utf-8"
+    if caminho.startswith("/api/planejador/planos/") and caminho.endswith("/exportar"):
+        return lambda: com_tipo(e.planejador_exportar(caminho.split("/")[-2]), json_)
+    return {
+        "/api/config/exportar": lambda: (e.exportar_configuracao(), json_, "sigaa_sniper_config.json"),
+        "/api/historico/exportar": lambda: e.exportar_historico(campo("tipo"), campo("formato"), _janela_dias(q), campo("disciplina")),
+        "/api/suporte/pacote": lambda: com_tipo(e.gerar_pacote_suporte(), "application/zip"),
+        "/api/calendario/exportar.ics": lambda: com_tipo(e.calendario_exportar_ics(campo("periodo")), ics),
+        "/api/minha-matricula/grade.ics": lambda: com_tipo(e.grade_exportar_ics(), ics),
+        "/api/benchmarks/exportar": lambda: e.benchmarks_exportar(campo("formato", "json"), campo("id")),
+        "/api/logs/arquivo": log,
+    }.get(caminho)
+
+
 def _montar_rotas(e: EstadoWeb):
     def corpo(f):  # adapta funções que recebem só o corpo JSON
         return lambda _m, _q, dados: f(dados)
@@ -389,79 +419,17 @@ class _Handler(BaseHTTPRequestHandler):
         estado = self.server.estado
 
         # Downloads (respostas que não são JSON)
-        if metodo == "GET" and url.path == "/api/config/exportar":
+        download = _download(estado, url.path, parse_qs(url.query)) if metodo == "GET" else None
+        if download:
             if not estado.aviso_aceito:
                 self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
                 return
-            self._responder(HTTPStatus.OK, estado.exportar_configuracao(), "application/json; charset=utf-8",
-                            {"Content-Disposition": 'attachment; filename="sigaa_sniper_config.json"'})
-            return
-        if metodo == "GET" and url.path == "/api/historico/exportar":
-            if not estado.aviso_aceito:
-                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
-                return
-            q = parse_qs(url.query)
             try:
-                conteudo, tipo, nome = estado.exportar_historico(q.get("tipo", [""])[0], q.get("formato", [""])[0],
-                                                                 _janela_dias(q), q.get("disciplina", [""])[0])
+                conteudo, tipo, nome = download()
             except ErroApi as erro:
                 self._erro(erro.status, erro.mensagem)
                 return
             self._responder(HTTPStatus.OK, conteudo, tipo, {"Content-Disposition": f'attachment; filename="{nome}"'})
-            return
-        if metodo == "GET" and url.path == "/api/suporte/pacote":
-            if not estado.aviso_aceito:
-                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
-                return
-            conteudo, nome = estado.gerar_pacote_suporte()
-            self._responder(HTTPStatus.OK, conteudo, "application/zip", {"Content-Disposition": f'attachment; filename="{nome}"'})
-            return
-        if metodo == "GET" and url.path == "/api/calendario/exportar.ics":
-            if not estado.aviso_aceito:
-                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
-                return
-            q = parse_qs(url.query)
-            conteudo, nome = estado.calendario_exportar_ics(q.get("periodo", [""])[0])
-            self._responder(HTTPStatus.OK, conteudo, "text/calendar; charset=utf-8", {"Content-Disposition": f'attachment; filename="{nome}"'})
-            return
-        if metodo == "GET" and url.path == "/api/benchmarks/exportar":
-            if not estado.aviso_aceito:
-                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
-                return
-            q = parse_qs(url.query)
-            try:
-                conteudo, tipo, nome = estado.benchmarks_exportar(q.get("formato", ["json"])[0], q.get("id", [""])[0])
-            except ErroApi as erro:
-                self._erro(erro.status, erro.mensagem)
-                return
-            self._responder(HTTPStatus.OK, conteudo, tipo, {"Content-Disposition": f'attachment; filename="{nome}"'})
-            return
-        if metodo == "GET" and url.path.startswith("/api/planejador/planos/") and url.path.endswith("/exportar"):
-            if not estado.aviso_aceito:
-                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
-                return
-            pid = url.path.split("/")[-2]
-            try:
-                conteudo, nome = estado.planejador_exportar(pid)
-            except ErroApi as erro:
-                self._erro(erro.status, erro.mensagem)
-                return
-            self._responder(HTTPStatus.OK, conteudo, "application/json; charset=utf-8", {"Content-Disposition": f'attachment; filename="{nome}"'})
-            return
-        if metodo == "GET" and url.path == "/api/logs/arquivo":
-            if not estado.aviso_aceito:
-                self._erro(HTTPStatus.FORBIDDEN, "Aceite o aviso legal primeiro.", aviso_pendente=True)
-                return
-            caminho = estado.caminho_log()
-            if not os.path.exists(caminho):
-                self._erro(HTTPStatus.NOT_FOUND, "O arquivo de log ainda não existe (nenhuma execução foi feita).")
-                return
-            with open(caminho, "r", encoding="utf-8", errors="replace") as f:
-                texto_log = f.read()
-            from app.core.suporte import redigir_texto
-            conteudo = redigir_texto(texto_log, estado.sessao.sigaa).encode("utf-8")
-            self._responder(HTTPStatus.OK, conteudo, "application/json; charset=utf-8",
-                            {"Content-Disposition": 'attachment; filename="sigaa_sniper_audit.json"'})
             return
 
         try:
@@ -661,7 +629,7 @@ def executar_interface_web(abrir_navegador: Optional[bool] = None) -> None:
         print(f"\n❌ {e}")
         print("Altere a porta em Configurações Avançadas (GUI) ou em config/settings.json → \"web\": {\"porta\": ...}.")
         estado.finalizar()
-        input("\nPressione ENTER para voltar ao menu...")
+        input("\nPressione ENTER para continuar...")
         return
 
     base, link = url_de_acesso(servidor, host)
@@ -684,12 +652,12 @@ def executar_interface_web(abrir_navegador: Optional[bool] = None) -> None:
     print("  Abra ESTE link completo (contém a chave de acesso desta execução):\n")
     print(f"  {link}\n")
     if servidor.porta != porta:
-        print(f"  (a porta {porta} estava ocupada — usando {servidor.porta})\n")
+        print(f"  (a porta {porta} estava ocupada — talvez o programa já esteja aberto em outra janela; usando {servidor.porta})\n")
     if not _eh_loopback(host):
         print("  ⚠️  ATENÇÃO: o servidor está aceitando conexões de OUTROS computadores da rede")
         print(f"     (host configurado: {host}). O padrão seguro é 127.0.0.1.\n")
     print("  Pressione ENTER aqui (ou use o botão \"Encerrar\" na página) para")
-    print("  encerrar a Interface Web e voltar ao menu.")
+    print("  encerrar a Interface Web.")
     print("=" * 62 + "\n", flush=True)
 
     if abrir_navegador:

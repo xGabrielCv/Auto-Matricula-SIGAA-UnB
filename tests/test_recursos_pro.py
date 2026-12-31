@@ -90,7 +90,7 @@ def test_trilha_registra_acoes_sem_valores_sensiveis(raiz_temporaria):
     acoes = auditoria.listar()
     assert [a["acao"] for a in acoes][:3] == ["credenciais_preenchidas", "configuracao_alterada", "aviso_aceito"]
     mudanca = acoes[1]
-    assert "num_workers: 20 → 5" in mudanca["descricao"] and "urls" in mudanca["descricao"]
+    assert "num_workers: 8 → 5" in mudanca["descricao"] and "urls" in mudanca["descricao"]
     assert "autenticacao.unb.br/x" not in json.dumps(mudanca)  # URL: só o nome da chave
     aceite = acoes[2]
     assert aceite["hash_aviso"] == auditoria.hash_aviso_legal() and len(aceite["hash_aviso"]) == 12
@@ -193,7 +193,7 @@ def test_api_web_perfis_versoes_auditoria(web, raiz_temporaria):
     c.post("/api/avancado", headers=H, json={**av, "num_workers": 6})
     assert c.post("/api/perfis/aplicar", headers=H, json={"arquivo": "calmo.json"}).status_code == 409  # confirmação
     assert c.post("/api/perfis/aplicar", headers=H, json={"arquivo": "calmo.json", "confirmado": True}).status_code == 200
-    assert e.settings["num_workers"] == 20
+    assert e.settings["num_workers"] == 8
     versoes = c.get("/api/config/versoes", headers=H).json()["versoes"]
     alvo = next(v for v in versoes if v["tipo"] == "settings" and "num_workers 6" in v["resumo"])
     r = c.post("/api/config/versoes/restaurar", headers=H, json={"id": alvo["id"], "confirmado": True})

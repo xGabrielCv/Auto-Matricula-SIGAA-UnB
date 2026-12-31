@@ -20,12 +20,13 @@ import os
 import re
 import threading
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 
 from app.core.catalogo import semestres_referencia
+from app.core.horarios import intervalos_por_dia, para_mascara
 from app.utils.paths import pasta_data
 
 ARQUIVO_CALENDARIO = "calendario.json"
@@ -501,7 +502,7 @@ def exportar_ics(periodo: Optional[str] = None) -> str:
     linhas = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//SIGAA Sniper//Calendario Academico UnB 7.1//PT-BR",
+        "PRODID:-//SIGAA Sniper//Calendario Academico UnB//PT-BR",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
     ]
@@ -526,3 +527,42 @@ def exportar_ics(periodo: Optional[str] = None) -> str:
             ])
     linhas.append("END:VCALENDAR")
     return "\r\n".join(linhas) + "\r\n"
+
+
+def _texto_ics(texto: Any) -> str:
+    return re.sub(r"([\\;,])", r"\\\1", str(texto or "")).replace("\r", "").replace("\n", "\\n")
+
+
+def exportar_grade_ics(disciplinas: Sequence[Dict[str, Any]], periodo: Optional[str] = None) -> str:
+    """Aulas da semana como eventos semanais (.ics), do primeiro ao último dia de aula do semestre."""
+    vigente = semestres_referencia()["vigente"]
+    periodos = carregar_calendario()["periodos"]
+    periodo = periodo if periodo in periodos else vigente
+    aulas = next((j for j in (periodos.get(periodo) or {}).get("janelas") or [] if j.get("tipo") == "aulas"), {})
+    inicio, fim = _parse_iso(aulas.get("inicio")), _parse_iso(aulas.get("fim"))
+    if not inicio or not fim:
+        raise ValueError(f"Não há datas de início e fim das aulas de {periodo} no Calendário Acadêmico.")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    linhas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SIGAA Sniper//Grade de Aulas UnB//PT-BR", "CALSCALE:GREGORIAN"]
+    eventos = 0
+    for d in disciplinas:
+        for dia, blocos in intervalos_por_dia(para_mascara(str(d.get("horario") or ""))).items():
+            # dia: 0 = domingo; isoweekday(): 7 = domingo.
+            primeira = inicio.date() + timedelta(days=(dia - inicio.isoweekday()) % 7)
+            for ini, final in blocos:
+                chave = f"{periodo}-{d.get('codigo')}-{d.get('turma')}-{dia}-{ini}"
+                uid = hashlib.sha1(chave.encode("utf-8")).hexdigest()[:16]
+                linhas += [
+                    "BEGIN:VEVENT", f"UID:sigaa-sniper-aula-{uid}@unb.local", f"DTSTAMP:{stamp}",
+                    f"DTSTART:{primeira:%Y%m%d}T{ini // 60:02d}{ini % 60:02d}00",
+                    f"DTEND:{primeira:%Y%m%d}T{final // 60:02d}{final % 60:02d}00",
+                    f"RRULE:FREQ=WEEKLY;UNTIL={fim:%Y%m%d}T235959",
+                    f"SUMMARY:{_texto_ics(d.get('nome') or d.get('codigo'))}",
+                    f"LOCATION:{_texto_ics(d.get('local'))}",
+                    f"DESCRIPTION:{_texto_ics(str(d.get('codigo')) + ' - turma ' + str(d.get('turma')))}",
+                    "END:VEVENT",
+                ]
+                eventos += 1
+    if not eventos:
+        raise ValueError("Nenhuma disciplina com horário para exportar. Sincronize a Minha Matrícula primeiro.")
+    return "\r\n".join(linhas + ["END:VCALENDAR"]) + "\r\n"

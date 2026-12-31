@@ -114,7 +114,7 @@ def test_logins_simultaneos_limitados(sigaa, monkeypatch):  # noqa: F811
 
 def test_configuracao_e_carga_estimada_com_teto(raiz_temporaria):
     s = carregar_settings()
-    assert s["protecao"] == {"limite_req_por_seg": 20, "logins_simultaneos": 3, "disjuntor": True}
+    assert s["protecao"] == {"limite_req_por_seg": 20, "logins_simultaneos": 3, "disjuntor": True, "ritmo_adaptativo": True}
     assert validar_settings(s) == []
     s["protecao"]["limite_req_por_seg"] = 500
     assert any("buscas por segundo" in p for p in validar_settings(s))

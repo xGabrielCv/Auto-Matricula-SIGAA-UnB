@@ -11,12 +11,18 @@ from __future__ import annotations
 import httpx
 
 
-async def enviar_ntfy(topic: str, titulo: str, mensagem: str, servidor: str = "https://ntfy.sh", timeout: float = 15.0) -> None:
+async def enviar_ntfy(topic: str, titulo: str, mensagem: str, servidor: str = "https://ntfy.sh", timeout: float = 15.0,
+                      link: str = "", urgente: bool = False) -> None:
     if not topic:
         raise ValueError("Tópico do ntfy não configurado.")
     url = f"{servidor.rstrip('/')}/{topic}"
+    cabecalhos = {"Title": titulo}
+    if link:
+        cabecalhos["Click"] = link  # tocar na notificação abre o SIGAA
+    if urgente:
+        cabecalhos["Priority"] = "high"
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(url, data=mensagem.encode("utf-8"), headers={"Title": titulo})
+        resp = await client.post(url, data=mensagem.encode("utf-8"), headers=cabecalhos)
         resp.raise_for_status()
 
 

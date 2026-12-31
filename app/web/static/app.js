@@ -41,6 +41,28 @@
     if (!campo || (!forcar && campo.dataset.editado)) return;
     if (campo.type === "checkbox") campo.checked = !!valor; else campo.value = valor === null || valor === undefined ? "" : valor;
   }
+  // Opções descritas em app/core/esquema.py: a mesma lista desenha os campos aqui, na interface
+  // gráfica e no terminal. Cada bloco [data-opcoes="secao"] recebe os campos da sua seção.
+  function preencherOpcoes(raiz, lista) {
+    $$("[data-opcoes]", raiz).forEach((bloco) => (lista || []).filter((o) => o.secao === bloco.dataset.opcoes).forEach((o) => {
+      const nome = `opcao.${o.chave}`;
+      let campo = $(`[name="${nome}"]`, bloco);
+      if (!campo) {
+        const ajuda = o.ajuda ? h("span", { class: "dica dica-campo" }, o.ajuda) : null;
+        if (o.tipo === "bool") {
+          campo = h("input", { type: "checkbox", name: nome });
+          bloco.append(h("label", { class: "caixa caixa-topo" }, campo, h("span", {}, o.rotulo, ajuda)));
+        } else {
+          campo = o.tipo === "escolha" ? h("select", { name: nome }, o.escolhas.map(([v, r]) => h("option", { value: v }, r)))
+            : h("input", { name: nome, type: o.tipo === "hora" ? "time" : "number", min: o.min ?? null, max: o.max ?? null });
+          bloco.append(h("label", {}, o.rotulo, campo, ajuda));
+        }
+      }
+      definir(campo, o.valor);
+    }));
+  }
+  const lerOpcoes = (raiz) => Object.fromEntries($$("[name^='opcao.']", raiz)
+    .map((c) => [c.name.slice(6), c.type === "checkbox" ? c.checked : c.value]));
   function formularioSalvo(form) { $$("[data-editado]", form).forEach((c) => delete c.dataset.editado); }
 
   const estadoApp = {
@@ -269,7 +291,7 @@
     if (estadoApp.encerrado) return;
     bloquear("🔌 Interface Web encerrada",
       "Não há mais conexão com o SIGAA Sniper — a Interface Web foi encerrada no terminal ou o programa foi fechado (a página tentou reconectar por alguns segundos).",
-      "Para usar de novo, abra o programa e escolha a opção [0] 🌐 Interface Web no menu.");
+      "Para usar de novo, é só abrir o programa outra vez.");
   }
   function acessoNegado() {
     bloquear("🔒 Acesso não autorizado",
@@ -503,6 +525,7 @@
     return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6] || "00"}` : "";
   }
   function preencherExecucao(est) {
+    preencherOpcoes($("#tela-execucao"), est.opcoes);
     if (est.execucao && est.execucao.em_execucao) return; // não mexe na execução em andamento
     const r = $(`input[name=modo][value="${est.modo}"]`);
     if (r) r.checked = true;
@@ -519,7 +542,8 @@
       h("input", { type: "checkbox", value: String(i), checked: (j.dias || []).includes(i) }), nome)));
     $("#exec-relogio").checked = !!est.agendamento_relogio_sigaa;
     $("#exec-verificacao").checked = est.verificacao_previa !== false;
-    if (j.ativa || est.agendamento_relogio_sigaa || est.verificacao_previa === false) $("#exec-mais").open = true;
+    if (j.ativa || est.agendamento_relogio_sigaa || est.verificacao_previa === false || est.agendar_inicio || est.agendar_fim
+        || (est.opcoes || []).some((o) => o.chave === "limite_matriculas" && o.valor > 0)) $("#exec-mais").open = true;
     atualizarVisibilidadeModo();
   }
   function atualizarVisibilidadeModo() {
@@ -558,7 +582,7 @@
       janela: { ativa: $("#exec-janela-ativa").checked, inicio: $("#exec-janela-inicio").value, fim: $("#exec-janela-fim").value,
         dias: $$("#exec-janela-dias input:checked").map((c) => Number(c.value)) },
       agendamento_relogio_sigaa: $("#exec-relogio").checked, verificacao_previa: $("#exec-verificacao").checked,
-      demo: $("#exec-demo").checked,
+      demo: $("#exec-demo").checked, opcoes: lerOpcoes($("#tela-execucao")),
     };
     const r = await acao("POST", "/api/execucao/iniciar", corpo, { botao: $("#botao-iniciar"), rotuloSim: "Sim, iniciar matrícula real" });
     if (!r) { await atualizarEstado(); return; }
@@ -587,7 +611,7 @@
   const ICONE_SAUDE = { aguardando: "⏳", estavel: "✅", atencao: "⚠️", critico: "📛" };
   const SELO_ESTADO_ALVO = {
     aguardando: "selo-neutro", buscando: "selo-neutro", sem_vagas: "selo-neutro", vaga: "selo-sucesso", tentando: "selo-aviso",
-    matriculada: "selo-sucesso", simulada: "selo-sucesso", bloqueada: "selo-perigo", falha: "selo-aviso", departamento_indisponivel: "selo-perigo",
+    matriculada: "selo-sucesso", simulada: "selo-sucesso", bloqueada: "selo-perigo", incerta: "selo-aviso", falha: "selo-aviso", departamento_indisponivel: "selo-perigo",
   };
   const CATEGORIAS_ERRO = ["timeout", "rede", "sessao", "departamento", "login", "critico", "confirmacao", "sobrecarga"];
   const ROTULOS_ERRO = { timeout: "Tempo esgotado", rede: "Falha de rede", sessao: "Sessão expirada", departamento: "Departamento indisponível",
@@ -654,7 +678,7 @@
     ativos.forEach((a) => ul.append(h("li", { class: "alerta alerta-aviso" },
       h("strong", {}, `🔔 ${a.titulo}`), " — ", a.texto, h("span", { class: "texto-suave" }, ` (${relativo(a.desde, p.agora)})`))));
   }
-  const ROTULO_RESULTADO = { SUCESSO: "Sucesso", ERRO_REGRA: "Bloqueada pelo SIGAA", FALHA: "Falhou", ERRO: "Interrompida" };
+  const ROTULO_RESULTADO = { SUCESSO: "Sucesso", ERRO_REGRA: "Bloqueada pelo SIGAA", INCERTO: "Sem resposta — conferir", FALHA: "Falhou", ERRO: "Interrompida" };
   function textoEtapas(t) {
     return (t.etapas || []).map((e) => `${e.rotulo} ${fmtMs(e.ms)}`).join(" → ") || "—";
   }
@@ -792,7 +816,7 @@
 
   function renderCards(m, p) {
     const grade = limpar($("#dash-cards"));
-    const card = (rotulo, valor, spark, dica) => {
+    const card = (rotulo, valor, spark, dica, detalhe) => {
       const semDados = valor === null || valor === undefined;
       const tend = spark ? G.tendencia(spark.valores) : null;
       grade.append(h("div", { class: "card-metrica", title: dica || null },
@@ -800,19 +824,22 @@
         h("div", { class: "linha-valor" },
           h("div", { class: `valor${semDados ? " sem-dados" : ""}` }, semDados ? "sem dados" : valor),
           spark ? G.sparkline(spark.valores, spark.rotulo) : null),
-        tend ? h("div", { class: "tendencia" }, { subindo: "↑ subindo no último minuto", caindo: "↓ caindo no último minuto", estavel: "→ estável no último minuto" }[tend]) : null));
+        tend ? h("div", { class: "tendencia" }, { subindo: "↑ subindo no último minuto", caindo: "↓ caindo no último minuto", estavel: "→ estável no último minuto" }[tend]) : null,
+        detalhe ? h("div", { class: "detalhe" }, detalhe) : null));
     };
     if (p) {
       const ativos = p.workers.filter((w) => w.estado !== "encerrado").length;
       const erros = p.erros_agrupados.reduce((s, e) => s + e.total, 0);
       card("Buscas por segundo", fmt(p.rps_atual, "/s"), { valores: p.sparks.rps, rotulo: "Tendência de buscas por segundo" });
-      card("Tempo de resposta", fmtMs(p.latencia.recente), { valores: p.sparks.p50, rotulo: "Tendência do tempo de resposta" }, "Média das últimas 100 respostas");
+      card("Tempo de resposta", fmtMs(p.latencia.recente), { valores: p.sparks.p50, rotulo: "Tendência do tempo de resposta" }, "Média das últimas 100 respostas",
+        p.latencia.min === null ? null : `de ${fmtMs(p.latencia.min)} a ${fmtMs(p.latencia.max)}`);
       card("Vagas vistas", String(p.vagas_vistas), null, "Leituras em que o SIGAA mostrou vaga");
       card("Total de buscas", String(p.requisicoes));
       card("Tempo rodando", p.inicio ? duracao((p.fim || p.agora) - p.inicio) : null);
-      card("Mín / máx", p.latencia.min === null ? null : `${fmtMs(p.latencia.min)} / ${fmtMs(p.latencia.max)}`);
       card("Erros", String(erros));
       card("Workers ativos", `${ativos} de ${p.workers.length || "—"}`);
+      if (p.limite_matriculas) card("Matrículas garantidas", `${p.garantidas} de ${p.limite_matriculas}`, null, "Ao chegar no limite, a execução para sozinha");
+      if (p.ritmo && p.ritmo.fator > 1) card("Ritmo reduzido", `${G.numero(p.ritmo.fator, 1)}× mais lento`, null, "O SIGAA está lento: o programa espaçou as buscas e volta ao normal sozinho");
       return;
     }
     if (!m.execucao_ativa) {
@@ -845,9 +872,11 @@
           h("span", { class: `selo ${SELO_ESTADO_ALVO[a.estado] || "selo-neutro"}` }, a.estado_rotulo)),
         h("div", {}, h("span", { class: "vagas-grande" }, vagas), h("span", { class: "texto-suave" }, " vaga(s) na última leitura")),
         h("div", { class: "meta-alvo" }, `Última leitura ${a.ultima_leitura_txt} · ${a.buscas} busca(s) · vaga vista ${a.vagas_vistas}x`
+          + (a.ultima_vaga_durou_seg ? ` (a última durou ${duracao(a.ultima_vaga_durou_seg)})` : "")
           + (a.tentativas ? ` · ${a.tentativas} tentativa(s)` : "")),
         h("div", { class: "meta-alvo" }, `Neste estado ${a.desde_txt}`
           + (a.grupo ? ` · grupo ${a.grupo}` : "") + (a.prioridade && a.prioridade !== "normal" ? ` · prioridade ${a.prioridade}` : "")),
+        a.detalhe ? h("div", { class: "detalhe-alvo" }, a.detalhe) : null,
         a.verificacao ? h("div", { class: `verificacao-alvo${a.verificacao.resultado === "ok" ? "" : " problema"}` },
           `Verificação prévia: ${a.verificacao.texto}`) : null));
     });
@@ -948,6 +977,8 @@
       login_recusado: "Login recusado pelo SIGAA",
       dados_incorretos: "Dados de confirmação recusados pelo SIGAA",
       periodo_encerrado: "Período de matrícula encerrado",
+      captcha_login: "O login do SIGAA pediu CAPTCHA — entre pelo navegador antes de tentar de novo",
+      limite_atingido: "Limite de matrículas atingido",
     };
     const nos = h("div", { class: "resumo-execucao" },
       h("p", {}, `${r.inicio} → ${r.fim} (${duracao(r.duracao_seg)}) · ${modo}`),
@@ -1106,6 +1137,7 @@
     concluida: "Concluída", interrompida: "Interrompida", sem_workers: "Sem workers", erro: "Erro",
     fim_agendado: "Fim agendado", login_recusado: "Login recusado",
     dados_incorretos: "Dados recusados", periodo_encerrado: "Período encerrado",
+    captcha_login: "CAPTCHA no login", limite_atingido: "Limite atingido",
   };
   const dataHora = (ts) => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
   const diaCurto = (iso) => { const [a, m, d] = iso.split("-"); return `${d}/${m}${a !== String(new Date().getFullYear()) ? `/${a.slice(2)}` : ""}`; };
@@ -1540,7 +1572,7 @@
   function dadosNotificacoes() {
     const f = $("#form-notificacoes");
     const eventos = {};
-    $$("#notif-eventos input").forEach((c) => { eventos[c.name] = c.checked; });
+    $$("#notif-eventos input, #notif-eventos-mais input").forEach((c) => { eventos[c.name] = c.checked; });
     return {
       telegram_ativo: f.telegram_ativo.checked, ntfy_ativo: f.ntfy_ativo.checked, alarme_ativo: f.alarme_ativo.checked,
       telegram_token: f.telegram_token.value, telegram_chat_id: f.telegram_chat_id.value,
@@ -1549,7 +1581,7 @@
       eventos, lembrar: f.lembrar.checked, resumo_intervalo_horas: f.resumo_intervalo_horas.value,
       windows_ativo: f.windows_ativo.checked, webhook_ativo: f.webhook_ativo.checked, webhook_formato: f.webhook_formato.value,
       webhook_url: f.webhook_url.value, email_ativo: f.email_ativo.checked, email_senha: f.email_senha.value,
-      manter_email_senha: !f.email_senha.value,
+      manter_email_senha: !f.email_senha.value, opcoes: lerOpcoes(f),
       email: { servidor: f["email.servidor"].value, porta: f["email.porta"].value, usuario: f["email.usuario"].value,
         destinatario: f["email.destinatario"].value, remetente: f["email.remetente"].value, seguranca: f["email.seguranca"].value },
     };
@@ -1561,18 +1593,20 @@
     ["telegram_token", "telegram_chat_id", "ntfy_topic", "ntfy_servidor"].forEach((k) => definir(f[k], n[k] || ""));
     definir(f.alarme_repeticoes, n.alarme_repeticoes); definir(f.alarme_duracao, n.alarme_duracao);
     definir(f.resumo_intervalo_horas, n.resumo_intervalo_horas);
+    preencherOpcoes(f, n.opcoes);
     ["windows_ativo", "webhook_ativo", "email_ativo"].forEach((k) => definir(f[k], n[k]));
     definir(f.webhook_formato, n.webhook_formato); definir(f.webhook_url, n.webhook_url || "");
     ["servidor", "porta", "usuario", "destinatario", "remetente", "seguranca"].forEach((k) => definir(f[`email.${k}`], n.email[k] ?? ""));
     $("#notif-email-senha-dica").hidden = !n.tem_email_senha;
     $("#notif-cofre-texto").textContent = n.cofre_texto;
     if (!n.windows_disponivel) $("#notif-windows-dica").textContent = "Disponível só no Windows.";
-    const caixa = $("#notif-eventos");
-    if (!caixa.children.length) {
-      Object.entries(n.rotulos_eventos || ROTULOS_EVENTOS).forEach(([chave, rotulo]) => caixa.append(
+    const caixa = $("#notif-eventos").parentElement;
+    const principais = ["vaga_detectada", "matricula_sucesso", "matricula_incerta", "matricula_bloqueada", "parada_seguranca", "alerta_limiar"];
+    if (!$("#notif-eventos").children.length) {
+      Object.entries(n.rotulos_eventos || ROTULOS_EVENTOS).forEach(([chave, rotulo]) => $(principais.includes(chave) ? "#notif-eventos" : "#notif-eventos-mais").append(
         h("label", { class: "caixa" }, h("input", { type: "checkbox", name: chave }), rotulo)));
     }
-    $$("input", caixa).forEach((c) => definir(c, n.eventos[c.name]));
+    $$(".lista-checks input", caixa).forEach((c) => definir(c, n.eventos[c.name]));
   }
   $("#notif-lembrar").addEventListener("change", async (ev) => {
     if (ev.target.checked) return;
@@ -1657,6 +1691,7 @@
     d("historico.ativo", a.historico.ativo); d("historico.dias_retencao", a.historico.dias_retencao);
     d("protecao.limite_req_por_seg", a.protecao.limite_req_por_seg); d("protecao.logins_simultaneos", a.protecao.logins_simultaneos);
     d("protecao.disjuntor", a.protecao.disjuntor);
+    preencherOpcoes(f, a.opcoes);
     ["ativo", "taxa_erro_pct", "taxa_erro_min", "sem_resposta_min", "sem_busca_min"].forEach((k) => d(`alertas.${k}`, a.alertas[k]));
     const urls = $("#avancado-urls");
     if (!urls.children.length) {
@@ -1665,6 +1700,7 @@
     Object.keys(a.urls).forEach((k) => definir(f[`url.${k}`], a.urls[k]));
     $("#avancado-espaco").textContent = textoEspaco(a.espaco);
     atualizarCargaAvancado();
+    if (!f.preset_carga.value) $("#avancado-fino").open = true;
     const secoes = $("#avancado-secoes");
     if (!secoes.children.length) {
       a.secoes_restauraveis.forEach((s) => secoes.append(h("label", { class: "caixa" }, h("input", { type: "checkbox", value: s }), ROTULOS_SECOES[s] || s)));
@@ -1679,6 +1715,27 @@
     atualizarCargaAvancado();
   });
   ["num_workers", "intervalo_busca", "protecao.limite_req_por_seg"].forEach((n) => $("#form-avancado")[n].addEventListener("input", atualizarCargaAvancado));
+
+  // Uma aba por assunto; a busca procura em todas de uma vez.
+  let grupoAvancado = "essencial";
+  function filtrarAvancado() {
+    const simples = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const termo = simples($("#avancado-busca").value.trim());
+    let achou = false;
+    $$("#tela-avancado .cartao").forEach((c) => {
+      c.hidden = termo ? !simples(c.textContent).includes(termo) : c.dataset.grupo !== grupoAvancado;
+      achou = achou || !c.hidden;
+    });
+    $$("#avancado-abas button").forEach((b) => b.setAttribute("aria-selected", String(!termo && b.dataset.grupoAba === grupoAvancado)));
+    $("#avancado-busca-vazio").hidden = achou;
+    if (termo) $("#avancado-fino").open = true;
+    $("#form-avancado .barra-salvar").hidden = !termo && grupoAvancado === "backup";
+  }
+  $("#avancado-busca").addEventListener("input", filtrarAvancado);
+  $$("#avancado-abas button").forEach((b) => b.addEventListener("click", () => {
+    grupoAvancado = b.dataset.grupoAba; $("#avancado-busca").value = ""; filtrarAvancado();
+  }));
+  filtrarAvancado();
 
   async function carregarAvancado() {
     try { preencherAvancado(await api("GET", "/api/avancado")); } catch (e) { mostrarErro(e); }
@@ -1740,7 +1797,7 @@
         disjuntor: f["protecao.disjuntor"].checked },
       alertas: { ativo: f["alertas.ativo"].checked, taxa_erro_pct: f["alertas.taxa_erro_pct"].value, taxa_erro_min: f["alertas.taxa_erro_min"].value,
         sem_resposta_min: f["alertas.sem_resposta_min"].value, sem_busca_min: f["alertas.sem_busca_min"].value },
-      urls,
+      urls, opcoes: lerOpcoes(f),
     };
     const r = await acao("POST", "/api/avancado", corpo, { botao: $("button[type=submit]", f), rotuloSim: "Salvar assim mesmo" });
     if (r) { preencherAvancado(r.avancado, true); toast(r.mensagem, "sucesso", 8000); recarregarTudo(); }

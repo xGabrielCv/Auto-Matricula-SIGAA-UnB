@@ -1,5 +1,5 @@
 """
-Telas v7.1 da Interface Gráfica Tkinter (Catálogo, Planejamento, Minha Matrícula e Desempenho).
+Telas acadêmicas da Interface Gráfica Tkinter (Catálogo, Planejamento, Minha Matrícula e Desempenho).
 
 Paridade funcional completa com a Interface Web e o Terminal, usando exatamente os
 mesmos módulos `app/core/*`, validações, isolamento Demo/DRY RUN/Real e segurança
@@ -519,7 +519,8 @@ class TelaMinhaMatricula(ttk.Frame):
         ttk.Button(acoes, text="↻ Sincronizar SIGAA (Real)", command=self._sync_real).pack(side="left", padx=(0, 6))
         ttk.Button(acoes, text="🎓 Carregar Demo", command=self._demo).pack(side="left", padx=(0, 6))
         ttk.Button(acoes, text="🧹 Limpar Demo", command=self._limpar_demo).pack(side="left", padx=(0, 6))
-        ttk.Button(acoes, text="↻ Recarregar", command=self.recarregar).pack(side="left")
+        ttk.Button(acoes, text="↻ Recarregar", command=self.recarregar).pack(side="left", padx=(0, 6))
+        ttk.Button(acoes, text="📅 Levar para o calendário", command=self._grade_ics).pack(side="left")
 
         self.lbl_mat_status = ttk.Label(tab, text="")
         self.lbl_mat_status.pack(anchor="w", pady=(0, 6))
@@ -716,12 +717,24 @@ class TelaMinhaMatricula(ttk.Frame):
         self.recarregar()
         messagebox.showinfo("Calendário", f"Datas do semestre {per} marcadas como conferidas manualmente.")
 
+    def _grade_ics(self):
+        snap = mat_mod.carregar_snapshot(conta_hash_esperada=mat_mod.hash_conta(self.app.sessao.sigaa.usuario))
+        try:
+            conteudo = cal_mod.exportar_grade_ics(snap["disciplinas"], snap.get("periodo"))
+        except ValueError as e:
+            messagebox.showwarning("Minha Matrícula", str(e))
+            return
+        self._salvar_ics(conteudo, "grade_de_aulas.ics")
+
     def _cal_ics(self):
-        arq = filedialog.asksaveasfilename(defaultextension=".ics", filetypes=[("iCalendar", "*.ics")], initialfile="calendario_unb.ics")
+        self._salvar_ics(cal_mod.exportar_ics(), "calendario_unb.ics")
+
+    def _salvar_ics(self, conteudo: str, nome: str):
+        arq = filedialog.asksaveasfilename(defaultextension=".ics", filetypes=[("iCalendar", "*.ics")], initialfile=nome)
         if not arq:
             return
         with open(arq, "w", encoding="utf-8", newline="") as f:
-            f.write(cal_mod.exportar_ics())
+            f.write(conteudo)
         messagebox.showinfo("Calendário", f"Calendário exportado para {arq}")
 
     def recarregar(self):

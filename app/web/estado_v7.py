@@ -473,6 +473,14 @@ class EstadoV7Mixin:
         nome = f"calendario_unb_{periodo or 'todos'}.ics"
         return conteudo, nome
 
+    def grade_exportar_ics(self) -> Tuple[bytes, str]:
+        from app.web.estado import ErroApi
+        snap = self.minha_matricula_visao()["snapshot"]
+        try:
+            return cal_mod.exportar_grade_ics(snap["disciplinas"], snap.get("periodo")).encode("utf-8"), "grade_de_aulas.ics"
+        except ValueError as e:
+            raise ErroApi(400, str(e))
+
     # ── Desempenho em Tempo Real e Central de Benchmarks ──────────────────
 
     def desempenho_recursos(self) -> Dict[str, Any]:

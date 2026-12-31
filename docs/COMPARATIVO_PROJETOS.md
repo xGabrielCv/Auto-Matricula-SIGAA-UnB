@@ -1,4 +1,4 @@
-# Comparativo de Projetos Relacionados ao SIGAA — SIGAA Sniper 7.0.0
+# Comparativo de Projetos Relacionados ao SIGAA — SIGAA Sniper 8.0.0
 
 Este documento consolida a análise técnica independente de **43 repositórios públicos** relacionados ao SIGAA (UnB e outras universidades federais), além dos nossos próprios projetos (**2026-2-Followw**, **VagasUnB-Extraordinaria** e **Monitorador-Vagas-SIGAA-Unb**), realizada antes da implementação da versão **7.0.0** do SIGAA Sniper.
 
@@ -65,3 +65,19 @@ Este documento consolida a análise técnica independente de **43 repositórios 
 1. **Preserva 100%** do diferencial técnico do SIGAA Sniper (HTTPX assíncrono, connection pooling, parser híbrido, workers + supervisor, circuit breaker, token bucket, Retry-After, DRY RUN duplo, DPAPI, 3 interfaces, `.exe` standalone).
 2. **Corrige vulnerabilidades e gargalos** identificados na auditoria interna (DPAPI 64-bit, graceful shutdown mid-enrollment, SQLite WAL + locks de leitura, cache de departamentos, thread-safety de snapshots, leak de handlers).
 3. **Adiciona as lacunas reais reveladas pela pesquisa:** Catálogo acadêmico automático com cache SQLite, Minha Matrícula com grade semanal, Planejador com otimizador bitmask 105-bit integrado ao motor, Calendário Acadêmico UnB com `.ics`, Operações Acadêmicas transacionais (Troca/Retirada + Trancamento experimental fail-closed), Barramento de Eventos interno e Central de Desempenho & Benchmarks verificáveis.
+
+---
+
+## 5. Pesquisa da versão 8.0
+
+Foram revistos os repositórios das seções anteriores e incluídos outros **56** (lista em [`CREDITOS.md`](CREDITOS.md)). Só ideias foram aproveitadas; todo o código é próprio.
+
+| Tema | Projetos que tratam do assunto | O que a 8.0 faz |
+|---|---|---|
+| Aulas e prazos no calendário | `Agso-o/sigaa-calendar`, `PucaVaz/sigaa-tools` | Aulas da Minha Matrícula em `.ics` semanal |
+| Acompanhar pelo Telegram | `GeovaneSchmitz/SIGAA-telegram-integration`, `oscarkemuel/sigaa-tasks-bot`, `andrewalkermo/SIGAAnsioso` | Comandos de consulta, pausa e parada, só do chat configurado |
+| SIGAA fora do ar | `trindadetiago/sigaa-caiu`, `m9tzin/sigaa-caiu-unb` | Detecção de manutenção e ritmo que diminui sozinho |
+| Avisar só o que mudou | `nicholaspad/seatsteal`, `F3uR0n/bracu-seat-monitor`, `Daozhu1007/KeanSeatsCatcher` | Aviso ao abrir, aumentar ou fechar a vaga, com repetição opcional |
+| Horários legíveis | `luthierycosta/ConsertandoHorariosSIGAA`, `ernestosrf/sigaa-horarios-extension`, `pablomuro/sigaa-unb-volta-horario` | Já existia (`horarios.py`); mantido |
+
+**Descartado:** resolver CAPTCHA, trocar de IP, disparar várias contas e guardar senha em texto puro.

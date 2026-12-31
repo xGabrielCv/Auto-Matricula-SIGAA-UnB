@@ -314,7 +314,7 @@ def test_avancado_valida_e_confirma_urls(web):
     assert c.post("/api/avancado/restaurar", headers=H, json={}).status_code == 400
     assert c.post("/api/avancado/restaurar", headers=H, json={"todas": True}).status_code == 409
     r = c.post("/api/avancado/restaurar", headers=H, json={"todas": True, "confirmado": True})
-    assert r.json()["avancado"]["num_workers"] == 20 and r.json()["avancado"]["web"]["porta"] == 8765
+    assert r.json()["avancado"]["num_workers"] == 8 and r.json()["avancado"]["web"]["porta"] == 8765
 
 
 def test_exportar_importar(web):
@@ -437,7 +437,7 @@ def test_avancado_informa_presets_e_carga(web):
     aceitar(c)
     a = c.get("/api/avancado", headers=H).json()
     assert set(a["presets_carga"]) == {"leve", "moderado", "padrao"}
-    assert a["carga"]["preset"] == "padrao" and a["carga"]["nivel"] == "alta"
+    assert a["carga"]["preset"] == "moderado" and a["carga"]["nivel"] != "alta"
     assert a["carga_parametros"]["latencia_seg"] > 0
 
 

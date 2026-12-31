@@ -16,6 +16,8 @@ from app.core.config import (
 )
 from app.core.textos import AJUDA_AVANCADO as AJUDA  # noqa: F401 — nome mantido por compatibilidade
 from app.utils.cleanup import limpar_debug_dumps, resumo_espaco_em_disco
+from app.gui.opcoes import BlocoOpcoes
+from app.gui.responsive import tornar_rolavel
 from app.gui.tema import cor
 from app.core.esquema import faixa
 
@@ -43,18 +45,26 @@ class TelaAvancado(ttk.Frame):
 
     def _construir(self):
         ttk.Label(self, text="Configurações Avançadas", font=("Segoe UI", 14, "bold")).pack(anchor="w")
-        ttk.Label(self, text="Só mexa aqui se souber o que está fazendo. Clique nos [?] para entender cada opção.", foreground=cor("#666")).pack(anchor="w", pady=(0, 10))
+        ttk.Label(self, text="Os valores padrão já funcionam. Clique nos [?] para entender cada opção.", foreground=cor("#666")).pack(anchor="w", pady=(0, 10))
 
         s = self.app.settings
 
-        canvas = tk.Canvas(self, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        corpo = ttk.Frame(canvas)
-        corpo.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=corpo, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
+        # O essencial fica na primeira aba; o resto, separado por assunto. Um só botão salva todas.
+        barra = ttk.Frame(self)
+        barra.pack(side="bottom", fill="x", pady=(10, 0))
+        ttk.Button(barra, text="💾 Salvar", command=self._salvar).pack(side="left")
+        ttk.Label(barra, text="Vale para todas as abas.", foreground=cor("#666")).pack(side="left", padx=(10, 0))
+        self.abas = ttk.Notebook(self)
+        self.abas.pack(fill="both", expand=True)
+
+        def aba(titulo):
+            pagina = ttk.Frame(self.abas, padding=(10, 6))
+            self.abas.add(pagina, text=titulo)
+            return tornar_rolavel(pagina)
+
+        essencial, protecao, dados, interface_urls, backup = (
+            aba(t) for t in ("Essencial", "Proteção e alertas", "Histórico e logs", "Aparência e endereços", "Perfis e backup"))
+        corpo = essencial
 
         perf = ttk.LabelFrame(corpo, text="Desempenho", padding=10)
         perf.pack(fill="x", pady=6)
@@ -81,7 +91,7 @@ class TelaAvancado(ttk.Frame):
         self._atualizar_carga()
 
         prot = {**{"limite_req_por_seg": 20, "logins_simultaneos": 3, "disjuntor": True}, **s.get("protecao", {})}
-        prot_frame = ttk.LabelFrame(corpo, text="Proteção de carga", padding=10)
+        prot_frame = ttk.LabelFrame(protecao, text="Proteção de carga", padding=10)
         prot_frame.pack(fill="x", pady=6)
         self.var_limite = tk.DoubleVar(value=prot["limite_req_por_seg"])
         self.var_logins = tk.IntVar(value=prot["logins_simultaneos"])
@@ -90,6 +100,12 @@ class TelaAvancado(ttk.Frame):
         self._linha(prot_frame, 1, "Logins simultâneos no CAS:", self.var_logins, *faixa("protecao.logins_simultaneos"))
         ttk.Checkbutton(prot_frame, text="Pausar as buscas automaticamente quando o SIGAA ficar instável (disjuntor)",
                         variable=self.var_disjuntor).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.opcoes_protecao = BlocoOpcoes(prot_frame, lambda: self.app.settings, "protecao")
+        self.opcoes_protecao.grid(row=3, column=0, columnspan=2, sticky="w")
+        abertura = ttk.LabelFrame(corpo, text="Ao abrir o programa", padding=10)
+        abertura.pack(fill="x", pady=6)
+        self.opcoes_abertura = BlocoOpcoes(abertura, lambda: self.app.settings, "abertura")
+        self.opcoes_abertura.pack(fill="x")
         self.var_limite.trace_add("write", lambda *_: self._atualizar_carga())
         self._atualizar_carga()
 
@@ -115,21 +131,21 @@ class TelaAvancado(ttk.Frame):
         ttk.Combobox(linha_debug, textvariable=self.var_debug, values=["INFO", "DEBUG"], width=8, state="readonly").pack(side="left", padx=(8, 0))
         self._ajuda(linha_debug, "debug")
 
-        logs_frame = ttk.LabelFrame(corpo, text="Logs (dumps de debug HTML)", padding=10)
+        logs_frame = ttk.LabelFrame(dados, text="Logs (dumps de debug HTML)", padding=10)
         logs_frame.pack(fill="x", pady=6)
         self.var_log_mb = tk.IntVar(value=s["logs"]["tamanho_max_mb"])
         self.var_log_qtd = tk.IntVar(value=s["logs"]["arquivos_mantidos"])
         self._linha(logs_frame, 0, "Tamanho máximo (MB, informativo):", self.var_log_mb, *faixa("logs.tamanho_max_mb"))
         self._linha(logs_frame, 1, "Arquivos antigos mantidos:", self.var_log_qtd, *faixa("logs.arquivos_mantidos"), "logs_qtd")
 
-        json_frame = ttk.LabelFrame(corpo, text="JSON de auditoria (log principal)", padding=10)
+        json_frame = ttk.LabelFrame(dados, text="JSON de auditoria (log principal)", padding=10)
         json_frame.pack(fill="x", pady=6)
         self.var_json_mb = tk.IntVar(value=s["json_audit"]["tamanho_max_mb"])
         self.var_json_qtd = tk.IntVar(value=s["json_audit"]["arquivos_mantidos"])
         self._linha(json_frame, 0, "Tamanho máximo por arquivo (MB):", self.var_json_mb, *faixa("json_audit.tamanho_max_mb"), "logs_tamanho")
         self._linha(json_frame, 1, "Arquivos antigos mantidos:", self.var_json_qtd, *faixa("json_audit.arquivos_mantidos"))
 
-        urls_frame = ttk.LabelFrame(corpo, text="URLs do SIGAA", padding=10)
+        urls_frame = ttk.LabelFrame(interface_urls, text="URLs do SIGAA", padding=10)
         urls_frame.pack(fill="x", pady=6)
         linha_urls_titulo = ttk.Frame(urls_frame)
         linha_urls_titulo.pack(anchor="w")
@@ -154,7 +170,7 @@ class TelaAvancado(ttk.Frame):
         # Aparência (Fase 6 — 010): tema e tamanho da fonte da interface gráfica.
         from app.gui.tema import TEMAS
         interface = {**PADROES_SETTINGS["interface"], **s.get("interface", {})}
-        aparencia = ttk.LabelFrame(corpo, text="Aparência da interface gráfica", padding=10)
+        aparencia = ttk.LabelFrame(interface_urls, text="Aparência da interface gráfica", padding=10)
         aparencia.pack(fill="x", pady=6)
         self._rotulos_tema = dict(TEMAS)
         linha_tema = ttk.Frame(aparencia)
@@ -170,7 +186,7 @@ class TelaAvancado(ttk.Frame):
 
         # Alertas por limiar (Fase 5 — 058).
         alertas = {**PADROES_SETTINGS["alertas"], **s.get("alertas", {})}
-        alertas_frame = ttk.LabelFrame(corpo, text="Alertas de problema", padding=10)
+        alertas_frame = ttk.LabelFrame(protecao, text="Alertas de problema", padding=10)
         alertas_frame.pack(fill="x", pady=6)
         self.var_alertas_ativo = tk.BooleanVar(value=alertas["ativo"])
         self.var_alerta_taxa = tk.IntVar(value=alertas["taxa_erro_pct"])
@@ -184,7 +200,7 @@ class TelaAvancado(ttk.Frame):
         self._linha(alertas_frame, 3, "SIGAA sem responder por (minutos):", self.var_alerta_resposta, *faixa("alertas.sem_resposta_min"))
         self._linha(alertas_frame, 4, "Nenhuma busca por (minutos):", self.var_alerta_busca, *faixa("alertas.sem_busca_min"))
 
-        hist_frame = ttk.LabelFrame(corpo, text="Histórico de execuções (data/historico.db)", padding=10)
+        hist_frame = ttk.LabelFrame(dados, text="Histórico de execuções (data/historico.db)", padding=10)
         hist_frame.pack(fill="x", pady=6)
         hist = {**{"ativo": True, "dias_retencao": 180}, **s.get("historico", {})}
         self.var_hist_ativo = tk.BooleanVar(value=hist["ativo"])
@@ -192,7 +208,7 @@ class TelaAvancado(ttk.Frame):
         ttk.Checkbutton(hist_frame, text="Gravar cada execução no histórico (sem credenciais)", variable=self.var_hist_ativo).grid(row=0, column=0, columnspan=2, sticky="w")
         self._linha(hist_frame, 1, "Guardar por quantos dias (0 = sempre):", self.var_hist_dias, *faixa("historico.dias_retencao"))
 
-        espaco_frame = ttk.LabelFrame(corpo, text="Espaço em disco usado pelo programa", padding=10)
+        espaco_frame = ttk.LabelFrame(dados, text="Espaço em disco usado pelo programa", padding=10)
         espaco_frame.pack(fill="x", pady=6)
         self.lbl_espaco = ttk.Label(espaco_frame, text="—")
         self.lbl_espaco.pack(anchor="w")
@@ -202,10 +218,8 @@ class TelaAvancado(ttk.Frame):
         ttk.Button(botoes_espaco, text="Limpar dumps de debug antigos", command=self._limpar_dumps).pack(side="left", padx=(8, 0))
         self._atualizar_espaco()
 
-        ttk.Button(corpo, text="💾 Salvar configurações avançadas", command=self._salvar).pack(anchor="w", pady=(14, 6))
-
         # Fase 6: perfis (042) e versões anteriores (045).
-        perfis_frame = ttk.LabelFrame(corpo, text="Perfis (cenários prontos)", padding=10)
+        perfis_frame = ttk.LabelFrame(backup, text="Perfis (cenários prontos)", padding=10)
         perfis_frame.pack(fill="x", pady=6)
         ttk.Label(perfis_frame, text="Modo, desempenho, proteção, janela, alertas, notificações e disciplinas. "
                                      "O DRY RUN nunca muda ao aplicar um perfil.", foreground=cor("#666"), wraplength=620,
@@ -219,9 +233,9 @@ class TelaAvancado(ttk.Frame):
         ttk.Button(linha_perfis, text="Salvar atual como…", command=self._salvar_perfil).pack(side="left", padx=(8, 0))
         ttk.Button(linha_perfis, text="Apagar", command=self._apagar_perfil).pack(side="left", padx=(8, 0))
         self._atualizar_perfis()
-        ttk.Button(corpo, text="↩️ Versões anteriores (desfazer alterações)…", command=self._versoes).pack(anchor="w", pady=(4, 6))
+        ttk.Button(backup, text="↩️ Versões anteriores (desfazer alterações)…", command=self._versoes).pack(anchor="w", pady=(4, 6))
 
-        restaurar_frame = ttk.LabelFrame(corpo, text="Restaurar configurações padrão", padding=10)
+        restaurar_frame = ttk.LabelFrame(backup, text="Restaurar configurações padrão", padding=10)
         restaurar_frame.pack(fill="x", pady=6)
         ttk.Label(restaurar_frame, text="Nunca afeta credenciais (elas não ficam salvas de qualquer forma).", foreground=cor("#666")).pack(anchor="w")
         self.vars_secoes_restaurar = {}
@@ -236,7 +250,7 @@ class TelaAvancado(ttk.Frame):
         ttk.Button(restaurar_frame, text="↩️ Restaurar selecionadas", command=self._restaurar_selecionadas).pack(anchor="w", pady=(8, 2))
         ttk.Button(restaurar_frame, text="↩️ Restaurar TUDO", command=self._restaurar_tudo).pack(anchor="w")
 
-        exportar_frame = ttk.LabelFrame(corpo, text="Configurações exportáveis / backup", padding=10)
+        exportar_frame = ttk.LabelFrame(backup, text="Configurações exportáveis / backup", padding=10)
         exportar_frame.pack(fill="x", pady=(6, 6))
         ttk.Label(
             exportar_frame, wraplength=560, justify="left", foreground=cor("#666"),
@@ -248,6 +262,8 @@ class TelaAvancado(ttk.Frame):
         ttk.Button(botoes_export, text="📥 Importar / Restaurar backup", command=self._importar).pack(side="left", padx=(8, 0))
 
     def recarregar(self):
+        self.opcoes_protecao.recarregar()
+        self.opcoes_abertura.recarregar()
         s = self.app.settings
         self.var_workers.set(s["num_workers"])
         self.var_intervalo.set(s["intervalo_busca"])
@@ -448,7 +464,7 @@ class TelaAvancado(ttk.Frame):
         s["json_audit"] = {"tamanho_max_mb": self.var_json_mb.get(), "arquivos_mantidos": self.var_json_qtd.get()}
         s["urls"] = {chave: var.get().strip() for chave, var in self.vars_urls.items()}
         s["historico"] = {"ativo": self.var_hist_ativo.get(), "dias_retencao": self.var_hist_dias.get()}
-        s["protecao"] = {"limite_req_por_seg": self.var_limite.get(), "logins_simultaneos": self.var_logins.get(),
+        s["protecao"] = {**s.get("protecao", {}), "limite_req_por_seg": self.var_limite.get(), "logins_simultaneos": self.var_logins.get(),
                          "disjuntor": self.var_disjuntor.get()}
         tema = next((k for k, v in self._rotulos_tema.items() if v == self.var_tema.get()), "claro")
         s["interface"] = {"tema": tema, "escala_fonte": self.var_escala.get()}
@@ -459,7 +475,11 @@ class TelaAvancado(ttk.Frame):
 
     def _salvar(self):
         novos = self._coletar_settings_da_tela()
-        problemas = validar_settings(novos)
+        problemas = []
+        for bloco in (self.opcoes_protecao, self.opcoes_abertura):
+            novos, encontrados = bloco.aplicar(novos)
+            problemas += encontrados
+        problemas = problemas or validar_settings(novos)
         if problemas:
             messagebox.showwarning("Configuração inválida", "Corrija antes de salvar:\n\n" + "\n".join(f"• {p}" for p in problemas))
             return

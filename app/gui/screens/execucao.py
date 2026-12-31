@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from app.core.config import validar_disciplinas, validar_settings
+from app.gui.opcoes import BlocoOpcoes
 from app.gui.responsive import tornar_rolavel
 from app.gui.tema import cor
 
@@ -20,7 +21,7 @@ class TelaExecucao(ttk.Frame):
 
         ttk.Label(corpo, text="Execução", font=("Segoe UI", 14, "bold")).pack(anchor="w")
 
-        modo_frame = ttk.LabelFrame(corpo, text="Modo de operação", padding=12)
+        self._modo_frame = modo_frame = ttk.LabelFrame(corpo, text="Modo de operação", padding=12)
         modo_frame.pack(fill="x", pady=(14, 10))
 
         self.var_modo = tk.StringVar(value=self.app.settings["modo"])
@@ -42,7 +43,12 @@ class TelaExecucao(ttk.Frame):
             variable=self.var_dry_run,
         ).pack(anchor="w")
 
-        agenda_frame = ttk.LabelFrame(corpo, text="Agendar início (opcional)", padding=12)
+        # O que nem todo mundo usa fica recolhido (abre sozinho se algo já estiver ligado).
+        self.btn_mais = ttk.Button(corpo, command=lambda: self._mostrar_mais(not self.mais.winfo_manager()))
+        self.btn_mais.pack(anchor="w", pady=(0, 10))
+        self.mais = ttk.Frame(corpo)
+
+        agenda_frame = ttk.LabelFrame(self.mais, text="Agendar início (opcional)", padding=12)
         agenda_frame.pack(fill="x", pady=(0, 10))
         ttk.Label(agenda_frame, text="Formato: DD/MM/AAAA HH:MM:SS — deixe em branco para começar imediatamente").pack(anchor="w")
         self.var_agendar = tk.StringVar(value=self.app.settings.get("agendar_inicio") or "")
@@ -52,7 +58,7 @@ class TelaExecucao(ttk.Frame):
         ttk.Entry(agenda_frame, textvariable=self.var_fim, width=30).pack(anchor="w", pady=(4, 0))
 
         # Fase 4: janela diária (035), relógio do SIGAA (038), verificação prévia (040).
-        extras = ttk.LabelFrame(corpo, text="Janela diária, relógio do SIGAA e verificação prévia", padding=12)
+        extras = ttk.LabelFrame(self.mais, text="Janela diária, relógio, verificação prévia e limite de matrículas", padding=12)
         extras.pack(fill="x", pady=(0, 10))
         janela = {**{"ativa": False, "inicio": "07:00", "fim": "23:00", "dias": list(range(7))}, **(self.app.settings.get("janela") or {})}
         self.var_janela = tk.BooleanVar(value=janela["ativa"])
@@ -79,6 +85,8 @@ class TelaExecucao(ttk.Frame):
         self.var_verificacao = tk.BooleanVar(value=self.app.settings.get("verificacao_previa", True))
         ttk.Checkbutton(extras, text="Verificar login e disciplinas antes de começar (recomendado)",
                         variable=self.var_verificacao).pack(anchor="w")
+        self.opcoes = BlocoOpcoes(extras, lambda: self.app.settings, "execucao")
+        self.opcoes.pack(fill="x", pady=(4, 0))
 
         # Fase 6 (077): modo demonstração com SIGAA simulado.
         self.var_demo = tk.BooleanVar(value=False)
@@ -98,7 +106,20 @@ class TelaExecucao(ttk.Frame):
         self.lbl_status = ttk.Label(corpo, text="Parado.", font=("Segoe UI", 10, "bold"))
         self.lbl_status.pack(anchor="w", pady=(14, 0))
 
+        self._mostrar_mais(self._mais_em_uso())
         self._atualizar_visibilidade()
+
+    def _mais_em_uso(self) -> bool:
+        s = self.app.settings
+        return bool(s.get("agendar_inicio") or s.get("agendar_fim") or (s.get("janela") or {}).get("ativa")
+                    or s.get("limite_matriculas"))
+
+    def _mostrar_mais(self, aberto: bool):
+        if aberto:
+            self.mais.pack(fill="x", after=self.btn_mais)
+        else:
+            self.mais.pack_forget()
+        self.btn_mais.config(text=("▾" if aberto else "▸") + "  Mais opções: agendar, janela diária, limite de matrículas…")
 
     def recarregar(self):
         if str(self.btn_iniciar.cget("state")) == "disabled":
@@ -108,21 +129,21 @@ class TelaExecucao(ttk.Frame):
         self.var_agendar.set(self.app.settings.get("agendar_inicio") or "")
         self.var_fim.set(self.app.settings.get("agendar_fim") or "")
         janela = self.app.settings.get("janela") or {}
-        if hasattr(self, "var_janela_ativa"):
-            self.var_janela_ativa.set(bool(janela.get("ativa")))
-        if hasattr(self, "var_janela_inicio"):
-            self.var_janela_inicio.set(janela.get("inicio") or "07:00")
-        if hasattr(self, "var_janela_fim"):
-            self.var_janela_fim.set(janela.get("fim") or "23:00")
-        if hasattr(self, "var_relogio"):
-            self.var_relogio.set(bool(self.app.settings.get("agendamento_relogio_sigaa")))
-        if hasattr(self, "var_verificacao"):
-            self.var_verificacao.set(bool(self.app.settings.get("verificacao_previa", True)))
+        self.var_janela.set(bool(janela.get("ativa")))
+        self.var_janela_ini.set(janela.get("inicio") or "07:00")
+        self.var_janela_fim.set(janela.get("fim") or "23:00")
+        for i, var in enumerate(self.vars_dias):
+            var.set(i in janela.get("dias", range(7)))
+        self.var_relogio.set(bool(self.app.settings.get("agendamento_relogio_sigaa")))
+        self.var_verificacao.set(bool(self.app.settings.get("verificacao_previa", True)))
+        self.opcoes.recarregar()
+        if self._mais_em_uso():
+            self._mostrar_mais(True)
         self._atualizar_visibilidade()
 
     def _atualizar_visibilidade(self):
         if self.var_modo.get() == "matricula":
-            self.frame_matricula.pack(fill="x", pady=(0, 10))
+            self.frame_matricula.pack(fill="x", pady=(0, 10), after=self._modo_frame)
         else:
             self.frame_matricula.pack_forget()
 
@@ -148,6 +169,11 @@ class TelaExecucao(ttk.Frame):
         return True
 
     def _iniciar(self):
+        novos, problemas = self.opcoes.aplicar(self.app.settings)
+        if problemas:
+            messagebox.showwarning("Configuração inválida", "Antes de iniciar, corrija:\n\n" + "\n".join(f"• {p}" for p in problemas))
+            return
+        self.app.settings = novos
         self.app.settings["modo"] = self.var_modo.get()
         self.app.settings["dry_run"] = self.var_dry_run.get()
         self.app.settings["agendar_inicio"] = self.var_agendar.get().strip() or None
@@ -159,6 +185,11 @@ class TelaExecucao(ttk.Frame):
         self.app.settings["verificacao_previa"] = self.var_verificacao.get()
 
         if not self._validar_pronto():
+            return
+        if (self.var_modo.get() == "matricula" and not self.var_dry_run.get() and not self.var_demo.get()
+                and not messagebox.askyesno("Confirmar matrícula real", (
+                    "O DRY RUN está DESLIGADO: quando encontrar vaga, o programa vai CONFIRMAR A MATRÍCULA DE VERDADE "
+                    "no SIGAA.\n\nTem certeza de que quer iniciar a matrícula real?"), icon="warning", default="no")):
             return
         self.app.salvar_settings()
 

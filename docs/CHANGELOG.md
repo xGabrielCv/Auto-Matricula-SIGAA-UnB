@@ -2,6 +2,41 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [8.0.0] — 2026-12-31
+
+### ✨ Novidades
+- **Abre sozinho**: o programa conta 5 segundos e abre a Interface Web (ou a interface gráfica, ou o menu, à sua escolha).
+- **Limite de matrículas**, **computador acordado** durante a execução e **aulas no calendário** (`.ics` semanal a partir da Minha Matrícula).
+- **Avisos**: vaga aberta não repete a cada busca, horário silencioso, link do SIGAA na mensagem, aviso quando a vaga é ocupada e quando a confirmação fica sem resposta.
+- **Comandos no Telegram** (opcional): `/status`, `/vagas`, `/pausar`, `/retomar`, `/parar`, só do chat configurado.
+
+### ⚡ Motor
+- **Uma consulta por código + departamento**: turmas da mesma disciplina são lidas na mesma resposta.
+- **Ritmo adaptativo**: o intervalo cresce quando o SIGAA fica lento e volta aos poucos.
+- **Primeiro login único**: só depois que ele funciona os outros workers entram, para não repetir uma senha errada.
+- **Confirmação sem resposta** vira estado *incerto*: o portal é conferido antes de qualquer nova tentativa.
+- Detecção de CAPTCHA e de página de manutenção no login, com mensagem clara.
+- Padrão mais leve em instalações novas: 8 workers e 0,8 s (era 20 e 0,3 s). Configurações existentes não mudam.
+
+### 🎨 Interfaces
+- **Opções únicas** (`OPCOES` em `app/core/esquema.py`): Web, interface gráfica e terminal desenham a mesma lista.
+- **Web**: menu agrupado, Configurações em abas com busca, botão Salvar sempre visível, aviso de alterações não salvas, canais desligados recolhidos, abas que deslizam no celular.
+- **Interface gráfica**: Configurações e Notificações em abas; confirmação antes de matrícula real.
+- **Terminal**: menus por setas, número ou ESC; essencial primeiro; confirmação antes de matrícula real.
+
+### 🐛 Correções
+- Dashboard contava avisos normais como erro e repetia a mesma vaga para cada worker.
+- Interface gráfica: a tela Execução não recarregava a janela diária; o bloco DRY RUN reaparecia fora do lugar.
+- Duas confirmações simultâneas não garantem mais duas alternativas do mesmo grupo nem passam do limite de matrículas.
+- Demonstração e DRY RUN apareciam como "matriculado com sucesso" nos eventos recentes.
+
+### 📦 Distribuição e testes
+- Executável ~20% menor, sem partes de bibliotecas que o programa nunca usa. Sem UPX.
+- Downloads da Interface Web num só caminho (`_download` em `app/web/server.py`).
+- Novos testes do motor, das opções, dos avisos, do Telegram, do terminal e do calendário.
+
+---
+
 ## [7.1.0] — 2026-12-15
 
 ### 🛡️ Correções críticas de segurança transacional e operações acadêmicas

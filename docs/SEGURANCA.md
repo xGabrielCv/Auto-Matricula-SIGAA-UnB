@@ -51,6 +51,10 @@ Isso vale também para a configuração inicial guiada: o que você digita nas e
 
 Opcionalmente (Configurações Avançadas → Interface Web), depois de alguns minutos sem uso e **sem execução em andamento**, a Interface Web apaga as credenciais da memória, troca a chave de acesso (o link e a página antiga deixam de funcionar) e mostra um novo link no terminal. As consultas automáticas da página não contam como uso — só cliques, teclas e ações.
 
+## Comandos no Telegram (opcional)
+
+Desligados por padrão. Quando ligados, o programa pergunta ao Telegram, durante a execução, se há mensagens novas do seu bot. Só o chat ID configurado é obedecido; mensagens de outros chats e as enviadas antes da execução são descartadas. Os comandos consultam, pausam, retomam ou param: nenhum inicia matrícula, muda o DRY RUN ou mostra credenciais. Quem tiver acesso à sua conta do Telegram pode pausar ou parar a execução.
+
 ## Modo demonstração
 
 No modo demonstração nenhuma requisição sai do computador: o SIGAA é simulado localmente, as credenciais são fictícias, o DRY RUN fica ligado e nada entra no histórico.

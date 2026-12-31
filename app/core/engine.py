@@ -39,6 +39,9 @@ estruturais:
      supervisor que recria um worker travado (nunca durante uma tentativa),
      alertas por limiar, detecção de página de manutenção e resumo periódico
      por notificação. Nada disso muda a decisão de matrícula.
+  9. v8.0: uma consulta serve todas as turmas da mesma disciplina; o ritmo cede
+     sozinho quando o SIGAA fica lento; e a confirmação que sai sem resposta é
+     conferida no portal em vez de ser tratada como falha comum.
 
 Ver docs/ARQUITETURA.md para o diff detalhado "antes/depois" desta migração.
 """
@@ -67,14 +70,16 @@ from app.core.protecao import (
     STATUS_SOBRECARGA,
     Disjuntor,
     LimitadorTaxa,
+    RitmoAdaptativo,
     configurar_limitador_global,
     parse_retry_after,
 )
-from app.core.regras import classificar_resposta_confirmacao, dentro_da_janela, descrever_janela, inspecionar_turma
+from app.core.regras import dentro_da_janela, descrever_janela, inspecionar_turma, interpretar_confirmacao
 from app.core.relogio import descrever_offset, medir_offset_relogio
-from app.core.sigaa_session import ssl_context_compartilhado
+from app.core.sigaa_session import RE_MANUTENCAO, acao_menu_matricula_extra, autenticar, ssl_context_compartilhado
 from app.core.suporte import redigir_html
 from app.core.telemetria import ESTADOS_ALVO, ESTADOS_FINAIS_ALVO, ESTADOS_WORKER, Telemetria
+from app.utils.energia import ManterAcordado
 from app.utils.paths import caminho as caminho_projeto
 
 URL_CAS_LOGIN = "https://autenticacao.unb.br/sso-server/login?service=https%3A%2F%2Fsig.unb.br%2Fsigaa%2Flogin%2Fcas"
@@ -129,11 +134,6 @@ def _recortar_tabela_turmas(html: str) -> Optional[str]:
 
 EventoCallback = Callable[[str, dict], None]
 
-# Sugestão 090: assinaturas de página de manutenção/indisponibilidade do SIGAA.
-# Só é consultada quando a busca NÃO achou a turma, e só no começo da página.
-RE_MANUTENCAO = re.compile(r"em manuten[cç][aã]o|sistema (?:temporariamente )?indispon[ií]vel|"
-                           r"servi[cç]o indispon[ií]vel|service unavailable", re.I)
-
 # Etapas de uma tentativa de matrícula (sugestão 059), na ordem em que acontecem.
 ETAPAS_TENTATIVA = {
     "selecao_enviada": "turma selecionada",
@@ -141,7 +141,12 @@ ETAPAS_TENTATIVA = {
     "formulario_preenchido": "formulário de confirmação preenchido",
     "confirmacao_enviada": "confirmação enviada ao SIGAA",
     "dry_run_parado": "parado antes da confirmação (DRY RUN)",
+    "sem_resposta": "confirmação enviada, mas sem resposta do SIGAA",
+    "conferida_no_portal": "matrícula conferida no portal",
 }
+
+# Falhas em que o pedido nem chegou a sair do computador: repetir é seguro.
+FALHAS_ANTES_DO_ENVIO = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 def _callback_nulo(_tipo: str, _dados: dict) -> None:
@@ -162,6 +167,7 @@ class SigaaWorker:
     ESPERA_FALHA_BASE_SEG = 1.0
     ESPERA_FALHA_MAX_SEG = 30.0
     MAX_RECONEXOES_SUAVES = 2
+    ESPERAS_CONFERENCIA_SEG = (0.5, 2.0, 4.0)
 
     def __init__(self, worker_id: int, motor: "MotorMatricula"):
         self.id = worker_id
@@ -177,6 +183,7 @@ class SigaaWorker:
         # respondeu mas o login não entrou (provável credencial errada — repetir
         # só arriscaria bloquear a conta).
         self.motivo_falha_login: Optional[str] = None
+        self.logado = False
         self._falhas_depto: Dict[int, int] = {}
         self._depto_adiado_ate: Dict[int, float] = {}
         # Observabilidade (sugestões 055/056): só leitura pelas interfaces.
@@ -188,6 +195,7 @@ class SigaaWorker:
         # Supervisor (057): batimento a cada volta do laço; tentativa em curso (059).
         self.ultimo_batimento = time.time()
         self.tentativa: Optional[Dict[str, Any]] = None
+        self.ultima_recusa: Dict[str, Any] = {}
 
     def _criar_cliente(self, cookies: Optional[httpx.Cookies] = None) -> httpx.AsyncClient:
         t = float(self.motor.timeout_req)
@@ -312,7 +320,18 @@ class SigaaWorker:
     async def realizar_login(self) -> bool:
         """Login no CAS. No máximo `logins_simultaneos` workers fazem login ao
         mesmo tempo (sugestão 073) — o resto espera a vez."""
-        semaforo = self.motor._sem_login
+        motor = self.motor
+        if not motor.logins_ok:
+            # O primeiro login vai sozinho: se a senha estiver errada, o SIGAA recebe
+            # UMA tentativa, não uma por worker (várias recusas podem bloquear a conta).
+            if motor._primeiro_login is None:
+                motor._primeiro_login = asyncio.Lock()
+            if motor._primeiro_login.locked():
+                self.mudar_estado("fila_login")
+            async with motor._primeiro_login:
+                if not motor.logins_ok:
+                    return await self._realizar_login()
+        semaforo = motor._sem_login
         if semaforo is None:
             return await self._realizar_login()
         if semaforo.locked():
@@ -321,49 +340,31 @@ class SigaaWorker:
             return await self._realizar_login()
 
     async def _realizar_login(self) -> bool:
+        self.logado = False
+        if self.motor.stop_event.is_set():
+            self.motivo_falha_login = self.motivo_falha_login or "parada"
+            return False
         self.mudar_estado("logando")
         self.contadores["logins"] += 1
         self.log("Iniciando processo de Login no CAS...", evento="login_inicio")
-        cred = self.motor.credenciais
         try:
-            resp = await self.client.get(self.urls["cas_login"])
-            soup = BeautifulSoup(resp.text, "html.parser")
-            tokens = {
-                nome: soup.find("input", attrs={"name": nome}).get("value")
-                for nome in ("lt", "execution", "_eventId")
-                if soup.find("input", attrs={"name": nome})
-            }
-
-            resp_login = await self.client.post(
-                self.urls["cas_login"],
-                data={"username": cred.usuario, "password": cred.senha, "submit": "Submit", **tokens},
-                headers={"Referer": str(resp.url)},
-            )
-
-            if "continuar" in resp_login.text.lower() and "aviso" in resp_login.text.lower():
-                soup_a = BeautifulSoup(resp_login.text, "html.parser")
-                form_a = soup_a.find("form")
-                if form_a:
-                    action = form_a.get("action", "")
-                    action = self.urls["sigaa_base"] + action if not action.startswith("http") else action
-                    inputs = {i.get("name"): i.get("value", "") for i in form_a.find_all("input") if i.get("name")}
-                    await self.client.post(action, data=inputs)
-
-            resp_p = await self.client.get(self.urls["portal_discente"])
-            if "form_menu_discente" in resp_p.text:
-                self.log("✅ Login concluído!", evento="login_ok")
-                self.motivo_falha_login = None
-                self.mudar_estado("logado")
-                return True
-            self.motivo_falha_login = "recusado"
-            self.motor.telemetria.registrar_erro("login", "login recusado pelo SIGAA")
-            return False
+            r = await autenticar(self.client, self.urls, self.motor.credenciais)
         except Exception as e:
-            self.log(f"💥 Erro fatal e inesperado durante a requisição de login: {repr(e)}", logging.ERROR,
-                     evento="login_erro")
+            self.log(f"💥 Erro inesperado durante a requisição de login: {repr(e)}", logging.ERROR, evento="login_erro")
             self.motivo_falha_login = "rede"
             self.motor.telemetria.registrar_erro("login", type(e).__name__)
             return False
+        if r.ok:
+            self.log("✅ Login concluído!", evento="login_ok")
+            self.motivo_falha_login = None
+            self.logado = True
+            self.mudar_estado("logado")
+        else:
+            self.motivo_falha_login = r.motivo
+            self.log(f"❌ Login não concluído: {r.detalhe}.", logging.WARNING, evento="login_erro", motivo=r.motivo)
+            self.motor.telemetria.registrar_erro("login", r.detalhe)
+        self.motor.registrar_login(r.motivo)
+        return r.ok
 
     async def relogar(self) -> None:
         """Login de recuperação dentro do ciclo: se falhar, espera antes de o
@@ -391,7 +392,7 @@ class SigaaWorker:
                 data={
                     "menu:form_menu_discente": "menu:form_menu_discente",
                     "id": match_id.group(1),
-                    "jscook_action": "menu_form_menu_discente_discente_menu:A]#{ matriculaExtraordinaria.iniciar}",
+                    "jscook_action": acao_menu_matricula_extra(resp.text),
                     "javax.faces.ViewState": matches_vs[-1],
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -493,12 +494,14 @@ class SigaaWorker:
     # --- 3. CICLO DE BUSCA ---
     async def rodar_ciclo(self):
         alvos = self.motor.alvos_ativos
-        locks = self.motor.locks_alvos
         ciclo = 0
 
         while alvos and not self.motor.stop_event.is_set():
             ciclo += 1
             self.ultimo_batimento = time.time()
+            # O SIGAA responde a busca com TODAS as turmas da disciplina: uma requisição
+            # atende cada alvo do mesmo código e departamento neste ciclo.
+            atendidos: set = set()
             for chave, (codigo, turma, id_depto) in self.motor.alvos_em_ordem(self.id):
                 self.ultimo_batimento = time.time()
                 if self.motor.stop_event.is_set():
@@ -506,7 +509,7 @@ class SigaaWorker:
                 await self.motor.aguardar_se_pausado(self)
                 if self.motor.stop_event.is_set():
                     break
-                if chave not in alvos:
+                if chave not in alvos or chave in atendidos:
                     continue
                 # Prioridade (sugestão 034): "baixa" é consultada a cada 3 ciclos — sobra ritmo
                 # para as prioritárias sem aumentar o total de buscas.
@@ -536,10 +539,13 @@ class SigaaWorker:
                         self.motor.disjuntor.registrar_sucesso()
                     continue
 
+                grupo = [(chave, turma)] + [(c, d[1]) for c, d in list(alvos.items())
+                                            if c != chave and c not in atendidos and d[0] == codigo and d[2] == id_depto]
                 try:
                     self.mudar_estado("buscando", chave)
-                    self.motor.atualizar_alvo(chave, "buscando", manter_se=("vaga", "falha"))
-                    self.log(f"🔍 Buscando {codigo}-{turma}...", evento="busca", codigo=codigo, turma=turma)
+                    for c, _t in grupo:
+                        self.motor.atualizar_alvo(c, "buscando", manter_se=("vaga", "falha", "incerta"))
+                    self.log(f"🔍 Buscando {codigo}-{', '.join(t for _c, t in grupo)}...", evento="busca", codigo=codigo, turma=turma)
                     t0 = time.perf_counter()
                     resp = await asyncio.wait_for(
                         self.client.post(self.urls["matricula_extra"], data=payload),
@@ -559,10 +565,12 @@ class SigaaWorker:
                         telemetria.registrar_erro("sobrecarga", f"HTTP {resp.status_code}")
                         retry_after = parse_retry_after(resp.headers.get("Retry-After"), self.motor.disjuntor.espera_max)
                         self.motor.disjuntor.registrar_falha(retry_after=retry_after)
+                        self.motor.ritmo.registrar_sobrecarga()
                         self.log(f"🧯 SIGAA sobrecarregado (HTTP {resp.status_code}). Reduzindo o ritmo...", logging.WARNING,
                                  evento="sigaa_sobrecarregado", http_status=resp.status_code)
                         continue
                     self.motor.disjuntor.registrar_sucesso()
+                    self.motor.ritmo.registrar_latencia(t_req)
 
                     if resp.status_code != 200 or "autenticacao" in resp.text or "autenticacao" in str(resp.url).lower():
                         self.contadores["sessoes_expiradas"] += 1
@@ -578,9 +586,7 @@ class SigaaWorker:
                     m_vs_atual = RE_VIEWSTATE.search(resp.text)
                     if m_vs_atual and id_depto in self.payloads_base:
                         self.payloads_base[id_depto]["javax.faces.ViewState"] = m_vs_atual.group(1)
-                    dados_vaga = self.parse_hot_path(resp.text, codigo, turma)
-                    if (not dados_vaga and "javax.faces.ViewState" not in resp.text
-                            and RE_MANUTENCAO.search(resp.text[:20000])):
+                    if "javax.faces.ViewState" not in resp.text and RE_MANUTENCAO.search(resp.text[:20000]):
                         # Sugestão 090: página de manutenção não é "sem vagas" — conta como
                         # SIGAA indisponível (disjuntor + alerta) e não mexe no estado da disciplina.
                         # Só vale para páginas SEM formulário JSF: a página normal de busca
@@ -592,121 +598,16 @@ class SigaaWorker:
                         self.log("🚧 O SIGAA respondeu com uma página de manutenção/indisponibilidade.", logging.WARNING,
                                  evento="sigaa_manutencao", codigo=codigo, turma=turma)
                         continue
-                    if not dados_vaga:
-                        self.motor.atualizar_alvo(chave, "sem_vagas", vagas=0, leitura=True)
-                        telemetria.registrar_vagas(chave, 0)
-                        self.log(f"📉 Sem vagas ({t_req:.0f}ms).", evento="sem_vagas", codigo=codigo, turma=turma,
-                                 latencia_ms=round(t_req))
-                        continue
 
-                    t_vaga = time.perf_counter()
-                    self.contadores["vagas_vistas"] += 1
-                    self.motor.atualizar_alvo(chave, "vaga", vagas=dados_vaga["vagas"], leitura=True, vaga_vista=True)
-                    telemetria.registrar_vagas(chave, dados_vaga["vagas"])
-                    self.log(f"🚨 VAGA DETECTADA ({t_req:.0f}ms) -> {codigo}-{turma} ({dados_vaga['vagas']} vaga(s))!", logging.WARNING,
-                             evento="vaga_detectada", codigo=codigo, turma=turma, vagas=dados_vaga["vagas"], latencia_ms=round(t_req))
-                    self.motor.emitir("vaga_detectada", {"codigo": codigo, "turma": turma, "vagas": dados_vaga["vagas"]})
-
-                    if self.motor.modo == "monitoramento":
-                        # Modo somente monitoramento (seção 11 do pedido): registra e notifica,
-                        # mas NUNCA tenta reservar a vaga. Continua monitorando a mesma disciplina
-                        # em vez de removê-la — o objetivo aqui é acompanhar mudanças, não agir.
-                        continue
-
-                    if locks[chave].locked():
-                        self.log("🔒 Outro worker já está atirando. Abortando fogo amigo.", evento="tiro_duplicado",
-                                 codigo=codigo, turma=turma)
-                        continue
-
-                    async with locks[chave]:
-                        if chave not in alvos:
-                            continue
-
-                        self.mudar_estado("tentando", chave)
-                        self.contadores["tentativas"] += 1
-                        self.motor.atualizar_alvo(chave, "tentando", tentativa=True)
-                        self.tentativa = self.motor.abrir_tentativa(self, chave, codigo, turma, t_vaga)
-                        self.log(f"🎯 ASSUMINDO O TIRO PARA {codigo}-{turma}!", logging.CRITICAL,
-                                 evento="tentativa_iniciada", codigo=codigo, turma=turma, tentativa_id=self.tentativa["id"])
-                        self.payloads_base[id_depto]["javax.faces.ViewState"] = dados_vaga["viewstate"]
-
-                        try:
-                            resultado = await self.efetivar_matricula(codigo, turma, dados_vaga, self.payloads_base[id_depto])
-                        except BaseException:
-                            self.motor.fechar_tentativa(self, "ERRO")
-                            raise
-                        self.motor.fechar_tentativa(self, resultado)
-
-                        if resultado == "SUCESSO":
-                            if self.motor.dry_run:
-                                self.log(f"🧪 DRY RUN SUCESSO: Matrícula Simulada em {codigo}-{turma}.", logging.CRITICAL,
-                                         evento="matricula_sucesso", codigo=codigo, turma=turma, dry_run=True)
-                            else:
-                                self.log(f"🎉 SUCESSO ABSOLUTO! Matrícula confirmada em {codigo}-{turma}.", logging.CRITICAL,
-                                         evento="matricula_sucesso", codigo=codigo, turma=turma, dry_run=False)
-                            self.motor.atualizar_alvo(chave, "simulada" if self.motor.dry_run else "matriculada")
-                            self.motor.emitir("matricula_sucesso", {"codigo": codigo, "turma": turma, "dry_run": self.motor.dry_run})
-                            alvos.pop(chave, None)
-                            self.motor.dispensar_grupo(chave)
-                        elif resultado == "ERRO_REGRA":
-                            self.log(f"🛑 REMOVIDO: A UnB bloqueou {codigo}-{turma} (Pré-req/Choque). Parando de buscar essa matéria.", logging.ERROR,
-                                     evento="matricula_bloqueada", codigo=codigo, turma=turma)
-                            self.motor.atualizar_alvo(chave, "bloqueada")
-                            self.motor.emitir("matricula_bloqueada", {"codigo": codigo, "turma": turma})
-                            alvos.pop(chave, None)
-                        else:
-                            self.log("❌ Falha técnica/desafio. Retornando à busca contínua.", logging.ERROR,
-                                     evento="matricula_falha", codigo=codigo, turma=turma)
-                            self.motor.telemetria.registrar_erro("confirmacao", f"{codigo}-{turma}")
-                            self.motor.atualizar_alvo(chave, "falha")
-                            self.motor.emitir("matricula_falha", {"codigo": codigo, "turma": turma})
-                            self.payloads_base.pop(id_depto, None)
+                    for c, t in grupo:
+                        atendidos.add(c)
+                        if c in alvos and await self._tratar_leitura(c, codigo, t, id_depto, resp.text, t_req):
+                            break  # houve tentativa: a página lida ficou velha para as outras turmas
 
                 except (httpx.TimeoutException, asyncio.TimeoutError):
-                    self.motor.disjuntor.registrar_falha()
-                    self.contadores["timeouts"] += 1
-                    self.motor.telemetria.registrar_requisicao(None)
-                    self.motor.telemetria.registrar_erro("timeout", f"W{self.id}")
-                    self.mudar_estado("reiniciando")
-                    self._falhas_transporte_seguidas += 1
-                    if self._falhas_transporte_seguidas <= self.MAX_RECONEXOES_SUAVES and self.payloads_base:
-                        self.log(
-                            f"♻️ Timeout (Socket Preso). Renovando conexão preservando sessão "
-                            f"({self._falhas_transporte_seguidas}/{self.MAX_RECONEXOES_SUAVES})...",
-                            logging.WARNING, evento="timeout",
-                        )
-                        await self.reconectar_preservando_sessao()
-                        try:
-                            await asyncio.wait_for(self.motor.stop_event.wait(), timeout=random.uniform(0.15, 0.35))
-                        except asyncio.TimeoutError:
-                            pass
-                    else:
-                        self.log("⏳ Timeout persistente. Ressuscitando worker e renovando sessão...", logging.WARNING, evento="timeout")
-                        await self.resetar_cliente()
-                        await self.relogar()
+                    await self._recuperar_transporte("timeout", "Timeout")
                 except httpx.RequestError as e:
-                    self.motor.disjuntor.registrar_falha()
-                    self.contadores["falhas_rede"] += 1
-                    self.motor.telemetria.registrar_requisicao(None)
-                    self.motor.telemetria.registrar_erro("rede", type(e).__name__)
-                    self.mudar_estado("reiniciando")
-                    self._falhas_transporte_seguidas += 1
-                    if self._falhas_transporte_seguidas <= self.MAX_RECONEXOES_SUAVES and self.payloads_base:
-                        self.log(
-                            f"♻️ Falha de rede ({type(e).__name__}). Renovando conexão preservando sessão "
-                            f"({self._falhas_transporte_seguidas}/{self.MAX_RECONEXOES_SUAVES})...",
-                            logging.WARNING, evento="falha_rede", motivo=type(e).__name__,
-                        )
-                        await self.reconectar_preservando_sessao()
-                        try:
-                            await asyncio.wait_for(self.motor.stop_event.wait(), timeout=random.uniform(0.15, 0.35))
-                        except asyncio.TimeoutError:
-                            pass
-                    else:
-                        self.log(f"🔌 Falha de rede persistente ({type(e).__name__}). Ressuscitando worker...", logging.WARNING,
-                                 evento="falha_rede", motivo=type(e).__name__)
-                        await self.resetar_cliente()
-                        await self.relogar()
+                    await self._recuperar_transporte("rede", type(e).__name__)
                 except Exception as e:
                     self.contadores["erros_criticos"] += 1
                     self.motor.telemetria.registrar_requisicao(None)
@@ -717,7 +618,93 @@ class SigaaWorker:
                     await self.resetar_cliente()
                     await self.relogar()
 
-            await asyncio.sleep(self.motor.intervalo_busca)
+            await asyncio.sleep(self.motor.intervalo_busca * self.motor.ritmo.fator)
+
+    async def _recuperar_transporte(self, categoria: str, motivo: str) -> None:
+        """Tempo esgotado ou queda de rede: primeiro renova só a conexão (a sessão do
+        SIGAA continua válida); se insistir, recomeça com login novo."""
+        self.motor.disjuntor.registrar_falha()
+        self.motor.ritmo.registrar_sobrecarga()
+        self.contadores["timeouts" if categoria == "timeout" else "falhas_rede"] += 1
+        self.motor.telemetria.registrar_requisicao(None)
+        self.motor.telemetria.registrar_erro(categoria, f"W{self.id}" if categoria == "timeout" else motivo)
+        self.mudar_estado("reiniciando")
+        evento = "timeout" if categoria == "timeout" else "falha_rede"
+        self._falhas_transporte_seguidas += 1
+        if self._falhas_transporte_seguidas <= self.MAX_RECONEXOES_SUAVES and self.payloads_base:
+            self.log(f"♻️ {motivo}: renovando a conexão e mantendo a sessão "
+                     f"({self._falhas_transporte_seguidas}/{self.MAX_RECONEXOES_SUAVES})...",
+                     logging.WARNING, evento=evento, motivo=motivo)
+            await self.reconectar_preservando_sessao()
+            try:
+                await asyncio.wait_for(self.motor.stop_event.wait(), timeout=random.uniform(0.15, 0.35))
+            except asyncio.TimeoutError:
+                pass
+        else:
+            self.log(f"🔌 {motivo} persistente. Recomeçando este worker com uma sessão nova...", logging.WARNING,
+                     evento=evento, motivo=motivo)
+            await self.resetar_cliente()
+            await self.relogar()
+
+    async def _tratar_leitura(self, chave: str, codigo: str, turma: str, id_depto: int, html: str, t_req: float) -> bool:
+        """Registra o resultado da busca para UMA turma e, no modo matrícula, tenta a vaga.
+        Devolve True quando houve tentativa de matrícula."""
+        motor = self.motor
+        dados_vaga = self.parse_hot_path(html, codigo, turma)
+        if not dados_vaga:
+            motor.registrar_leitura_vagas(chave, 0)
+            self.log(f"📉 {chave}: sem vagas ({t_req:.0f}ms).", evento="sem_vagas", codigo=codigo, turma=turma,
+                     latencia_ms=round(t_req))
+            return False
+
+        t_vaga = time.perf_counter()
+        self.contadores["vagas_vistas"] += 1
+        nova = motor.registrar_leitura_vagas(chave, dados_vaga["vagas"])
+        self.log(f"🚨 VAGA DETECTADA ({t_req:.0f}ms) -> {codigo}-{turma} ({dados_vaga['vagas']} vaga(s))!", logging.WARNING,
+                 evento="vaga_detectada", codigo=codigo, turma=turma, vagas=dados_vaga["vagas"], latencia_ms=round(t_req))
+        motor.emitir("vaga_detectada", {"codigo": codigo, "turma": turma, "vagas": dados_vaga["vagas"], "nova": nova})
+
+        if motor.modo == "monitoramento":
+            # Modo somente monitoramento (seção 11 do pedido): registra e notifica,
+            # mas NUNCA tenta reservar a vaga. Continua monitorando a mesma disciplina
+            # em vez de removê-la — o objetivo aqui é acompanhar mudanças, não agir.
+            return False
+
+        trava = motor.locks_alvos[chave]
+        if trava.locked():
+            self.log("🔒 Outro worker já está atirando. Abortando fogo amigo.", evento="tiro_duplicado",
+                     codigo=codigo, turma=turma)
+            return False
+
+        async with trava:
+            if chave not in motor.alvos_ativos or motor.stop_event.is_set():
+                return False
+            self.mudar_estado("tentando", chave)
+            self.contadores["tentativas"] += 1
+            incerta_antes = motor.estado_alvos.get(chave, {}).get("incerta", False)
+            motor.atualizar_alvo(chave, "tentando", tentativa=True)
+            self.tentativa = motor.abrir_tentativa(self, chave, codigo, turma, t_vaga)
+            self.log(f"🎯 ASSUMINDO O TIRO PARA {codigo}-{turma}!", logging.CRITICAL,
+                     evento="tentativa_iniciada", codigo=codigo, turma=turma, tentativa_id=self.tentativa["id"])
+            self.payloads_base[id_depto]["javax.faces.ViewState"] = dados_vaga["viewstate"]
+            self.ultima_recusa = {}
+            try:
+                resultado = await self.efetivar_matricula(codigo, turma, dados_vaga, self.payloads_base[id_depto])
+                if resultado == "ERRO_REGRA" and incerta_antes and self.ultima_recusa.get("categoria") in ("ja_matriculado", "outra_turma"):
+                    # A tentativa anterior saiu sem resposta e agora o SIGAA diz que a vaga já é sua.
+                    self.log(f"✅ {chave}: a confirmação que tinha ficado sem resposta valeu.", logging.WARNING,
+                             evento="matricula_conferida", codigo=codigo, turma=turma)
+                    resultado = "SUCESSO"
+            except BaseException:
+                motor.fechar_tentativa(self, "ERRO")
+                raise
+            finally:
+                motor.confirmando.discard(chave)  # sem await até aplicar_resultado: ninguém entra no meio
+            motor.fechar_tentativa(self, resultado)
+            motor.aplicar_resultado(self, chave, codigo, turma, resultado, self.ultima_recusa)
+            if resultado not in ("SUCESSO", "ERRO_REGRA"):
+                self.payloads_base.pop(id_depto, None)
+        return True
 
     async def _enviar_confirmacao_real(self, action_url: str, campos_conf: dict):
         """
@@ -864,6 +851,12 @@ class SigaaWorker:
         raw_action = form_tag.get("action", "")
         action_url = self.urls["sigaa_base"] + raw_action if raw_action.startswith("/") else raw_action if raw_action.startswith("http") else self.urls["confirmacao"]
 
+        if not self.motor.reservar_confirmacao(f"{codigo}-{turma}"):
+            self.ultima_recusa = {"explicacao": "Outra matrícula do mesmo grupo ou limite estava sendo confirmada."}
+            self.log(f"⏳ {codigo}-{turma}: outra confirmação em andamento ocupa o grupo ou o limite de matrículas.",
+                     logging.WARNING, evento="confirmacao_adiada", codigo=codigo, turma=turma)
+            return "FALHA"
+
         if self.motor.dry_run:
             self.log(
                 "🔒 DRY RUN ATIVO — o fluxo foi executado até o ponto imediatamente anterior à "
@@ -876,36 +869,51 @@ class SigaaWorker:
             return "SUCESSO"
 
         self.log("🚀 Disparando o POST Final blindado!")
-        resp_conf = await self._enviar_confirmacao_real(action_url, campos_conf)
+        try:
+            resp_conf = await self._enviar_confirmacao_real(action_url, campos_conf)
+        except FALHAS_ANTES_DO_ENVIO as e:
+            self.log(f"❌ A confirmação não chegou a sair ({type(e).__name__}); a vaga será tentada de novo.", logging.ERROR,
+                     evento="confirmacao_nao_enviada", codigo=codigo, turma=turma)
+            return "FALHA"
+        except (httpx.HTTPError, asyncio.TimeoutError) as e:
+            return await self._conferir_no_portal(codigo, turma, type(e).__name__)
         self._etapa("confirmacao_enviada")
-        txt = resp_conf.text.lower()
+        if resp_conf.status_code >= 500:
+            return await self._conferir_no_portal(codigo, turma, f"HTTP {resp_conf.status_code}")
 
-        if any(kw in txt for kw in ("sucesso", "matrícula realizada", "matriculado com sucesso", "operação realizada", "turma matriculada")):
+        r = interpretar_confirmacao(resp_conf.text)
+        self.ultima_recusa = r
+        if r["resultado"] == "SUCESSO":
             return "SUCESSO"
-
-        erros_fatais = ["pré-requisito", "choque de horário", "limite de crédito", "já encontra-se matriculado", "já está matriculado", "mais de uma turma do componente"]
-
-        soup_err = BeautifulSoup(resp_conf.text, "html.parser")
-        errs = soup_err.find_all(class_=re.compile(r"erro|error|alert|warn", re.I))
-        msg = ""
-        if errs:
-            msg = errs[0].get_text(strip=True)[:400]
-            self.log(f"❌ O SIGAA respondeu com erro: {msg}", logging.ERROR, evento="resposta_erro_sigaa",
+        if r["mensagem"]:
+            self.log(f"❌ O SIGAA respondeu com erro: {r['mensagem']}", logging.ERROR, evento="resposta_erro_sigaa",
                      codigo=codigo, turma=turma)
         else:
             self.log("⚠️ Resultado inconclusivo.", logging.WARNING)
             self._debug_dump(resp_conf.text, f"confirmacao_inconclusiva_{codigo}")
+        self.log(f"🔎 Resposta do SIGAA classificada como '{r['categoria']}': {r['explicacao']}",
+                 logging.WARNING, evento="classificacao_resposta", codigo=codigo, turma=turma, motivo=r["categoria"])
+        if r["resultado"] == "FALHA" and r["decisao"] == "parar":
+            self.motor.encerrar_por_seguranca(r["categoria"], r["explicacao"])
+        return r["resultado"]
 
-        regra = any(kw in txt for kw in erros_fatais)
-        if not regra:
-            # Sugestão 092: nome e explicação para o erro; decisões novas só na direção
-            # segura (parar). A mensagem classificada é a do ELEMENTO DE ERRO, não a página.
-            classe = classificar_resposta_confirmacao(msg)
-            self.log(f"🔎 Resposta do SIGAA classificada como '{classe['categoria']}': {classe['explicacao']}",
-                     logging.WARNING, evento="classificacao_resposta", codigo=codigo, turma=turma, motivo=classe["categoria"])
-            if classe["decisao"] == "parar":
-                self.motor.encerrar_por_seguranca(classe["categoria"], classe["explicacao"])
-        return "ERRO_REGRA" if regra else "FALHA"
+    async def _conferir_no_portal(self, codigo: str, turma: str, motivo: str) -> str:
+        """A confirmação saiu e a resposta não veio: a matrícula PODE ter sido feita.
+        Em vez de reenviar às cegas, procura a disciplina nas turmas do portal."""
+        from app.core.minha_matricula import parse_turmas_portal
+        self._etapa("sem_resposta")
+        self.log(f"⚠️ {codigo}-{turma}: confirmação enviada, mas o SIGAA não respondeu ({motivo}). Conferindo no portal...",
+                 logging.WARNING, evento="matricula_incerta", codigo=codigo, turma=turma, motivo=motivo)
+        for espera in self.ESPERAS_CONFERENCIA_SEG:
+            await asyncio.sleep(espera)
+            try:
+                resp = await self.client.get(self.urls["portal_discente"])
+            except httpx.HTTPError:
+                continue
+            if any(i["codigo"] == codigo.upper() for i in parse_turmas_portal(resp.text)):
+                self._etapa("conferida_no_portal")
+                return "SUCESSO"
+        return "INCERTO"
 
 
 class MotorMatricula:
@@ -942,6 +950,8 @@ class MotorMatricula:
         transporte: Optional[Any] = None,
         demo: bool = False,
         pre_aquecer_seg: float = 35.0,
+        limite_matriculas: int = 0,
+        manter_acordado: bool = False,
     ):
         self.credenciais = credenciais
         self.num_workers = num_workers
@@ -992,6 +1002,7 @@ class MotorMatricula:
             configurar_limitador_global(float(self.cfg_protecao["limite_req_por_seg"]))
         self.limitador = LimitadorTaxa(self.cfg_protecao["limite_req_por_seg"], compartilhar_global=not demo)
         self.disjuntor = Disjuntor(ativo=bool(self.cfg_protecao["disjuntor"]), ao_mudar=self._disjuntor_mudou)
+        self.ritmo = RitmoAdaptativo(ativo=bool(self.cfg_protecao.get("ritmo_adaptativo", True)))
         self._sem_login: Optional[asyncio.Semaphore] = None  # criado dentro do loop, em executar()
         # Pausa (036), janela/término (035), relógio do SIGAA (038), verificação prévia (040).
         self.pausado = False
@@ -1020,6 +1031,14 @@ class MotorMatricula:
         # Modo demonstração (Fase 6, 077): as requisições vão para um SIGAA simulado
         # (transporte local) e nada é gravado no histórico nem nos relatórios.
         self.demo = demo
+        self.limite_matriculas = max(0, int(limite_matriculas or 0))
+        self.garantidas = 0
+        self.confirmando: set = set()
+        self.manter_acordado = manter_acordado
+        self.logins_ok = 0
+        self._recusas_login = 0
+        self._primeiro_login: Optional[asyncio.Lock] = None
+        self.servicos: List[Callable[[], Any]] = []  # tarefas de apoio que vivem junto com a execução (ex.: Telegram)
         self.opcoes_cliente: Dict[str, Any] = {"transport": transporte} if transporte is not None else {}
         self.pre_aquecer_seg = float(pre_aquecer_seg or 0.0)
         self._portao_inicio: Optional[asyncio.Event] = None
@@ -1106,6 +1125,18 @@ class MotorMatricula:
             resultado.extend(grupo)
         return resultado
 
+    def reservar_confirmacao(self, chave: str) -> bool:
+        """Último passo antes de confirmar: impede que duas confirmações simultâneas passem do
+        limite de matrículas ou garantam duas alternativas do mesmo grupo."""
+        if self.limite_matriculas and self.garantidas + len(self.confirmando) >= self.limite_matriculas:
+            return False
+        grupo = self.meta_alvos.get(chave, {}).get("grupo")
+        if grupo and (chave not in self.alvos_ativos
+                      or any(self.meta_alvos.get(c, {}).get("grupo") == grupo for c in self.confirmando)):
+            return False
+        self.confirmando.add(chave)
+        return True
+
     def dispensar_grupo(self, chave_garantida: str) -> List[str]:
         """Sugestão 033: garantida uma turma do grupo, as alternativas saem da busca."""
         grupo = self.meta_alvos.get(chave_garantida, {}).get("grupo")
@@ -1146,6 +1177,88 @@ class MotorMatricula:
         if alvo and alvo["estado"] not in ESTADOS_FINAIS_ALVO:
             alvo["estado"], alvo["desde"] = "removida", time.time()
         self._log_main(logging.INFO, f"➖ {chave} removida da execução em andamento.", evento="alvo_removido")
+
+    def registrar_login(self, motivo: str) -> None:
+        """Para tudo quando insistir só pioraria: a primeira recusa sem nenhum login aceito
+        (senha errada), três recusas seguidas no meio da execução, ou um CAPTCHA."""
+        if motivo == "ok":
+            self.logins_ok += 1
+            self._recusas_login = 0
+        elif motivo == "captcha":
+            self.encerrar_por_seguranca("captcha_login", "o SIGAA pediu uma verificação humana (CAPTCHA) no login. "
+                                        "Entre uma vez pelo navegador, resolva a verificação e inicie de novo.")
+        elif motivo == "recusado":
+            self._recusas_login += 1
+            if not self.logins_ok or self._recusas_login >= 3:
+                self.encerrar_por_seguranca("login_recusado", "o SIGAA recusou o login. Confira matrícula e senha; "
+                                            "insistir poderia bloquear a conta.")
+
+    def registrar_leitura_vagas(self, chave: str, vagas: int) -> bool:
+        """Guarda a leitura e avisa quando uma vaga que estava aberta some. Devolve True
+        quando a vaga é novidade (abriu agora ou aumentou)."""
+        alvo = self.estado_alvos.get(chave)
+        antes = int((alvo or {}).get("vagas") or 0)
+        agora = time.time()
+        if vagas:
+            self.atualizar_alvo(chave, "vaga", vagas=vagas, leitura=True, vaga_vista=True)
+        else:
+            self.atualizar_alvo(chave, "sem_vagas", manter_se=("incerta",), vagas=0, leitura=True)
+        self.telemetria.registrar_vagas(chave, vagas)
+        if alvo is None:
+            return vagas > 0
+        if vagas and not antes:
+            alvo["vaga_desde"] = agora
+        elif antes and not vagas:
+            duracao = round(agora - alvo.pop("vaga_desde", agora), 1)
+            alvo["ultima_vaga_durou_seg"] = duracao
+            self.emitir("vaga_fechada", {"codigo": alvo["codigo"], "turma": alvo["turma"], "duracao_seg": duracao})
+        return vagas > antes
+
+    def aplicar_resultado(self, worker: "SigaaWorker", chave: str, codigo: str, turma: str, resultado: str,
+                          recusa: Optional[Dict[str, Any]] = None) -> None:
+        """Um só lugar decide o que acontece com a disciplina depois de uma tentativa."""
+        explicacao = str((recusa or {}).get("explicacao") or "")
+        dados = {"codigo": codigo, "turma": turma}
+        alvo = self.estado_alvos.get(chave)
+        if resultado == "SUCESSO":
+            texto = (f"🧪 DRY RUN SUCESSO: Matrícula Simulada em {chave}." if self.dry_run
+                     else f"🎉 SUCESSO ABSOLUTO! Matrícula confirmada em {chave}.")
+            worker.log(texto, logging.CRITICAL, evento="matricula_sucesso", codigo=codigo, turma=turma, dry_run=self.dry_run)
+            self.atualizar_alvo(chave, "simulada" if self.dry_run else "matriculada")
+            self.emitir("matricula_sucesso", {**dados, "dry_run": self.dry_run})
+            self.alvos_ativos.pop(chave, None)
+            self.dispensar_grupo(chave)
+            self.garantidas += 1
+            if self.limite_matriculas and self.garantidas >= self.limite_matriculas and self.alvos_ativos and not self.motivo_forcado:
+                self.motivo_forcado = "limite_atingido"
+                self._log_main(logging.INFO, f"🎯 Limite de {self.limite_matriculas} matrícula(s) atingido. Encerrando.",
+                               evento="limite_matriculas")
+                self.stop_event.set()
+        elif resultado == "ERRO_REGRA":
+            worker.log(f"🛑 REMOVIDA: o SIGAA bloqueou {chave}. {explicacao or 'Pré-requisito, choque de horário ou outra regra.'} "
+                       "Parando de buscar essa matéria.", logging.ERROR, evento="matricula_bloqueada", codigo=codigo, turma=turma)
+            if alvo is not None:
+                alvo["detalhe"] = explicacao
+            self.atualizar_alvo(chave, "bloqueada")
+            self.emitir("matricula_bloqueada", {**dados, "explicacao": explicacao})
+            self.alvos_ativos.pop(chave, None)
+        elif resultado == "INCERTO":
+            worker.log(f"⚠️ {chave}: não deu para confirmar se a matrícula foi feita. Confira no SIGAA; a busca continua.",
+                       logging.ERROR, evento="matricula_incerta", codigo=codigo, turma=turma)
+            self.telemetria.registrar_erro("confirmacao", f"{chave} sem resposta")
+            if alvo is not None:
+                alvo["incerta"] = True
+                alvo["detalhe"] = "A confirmação foi enviada, mas o SIGAA não respondeu. Confira suas turmas no portal."
+            self.atualizar_alvo(chave, "incerta")
+            self.emitir("matricula_incerta", dados)
+        else:
+            worker.log("❌ Falha técnica/desafio. Retornando à busca contínua.", logging.ERROR,
+                       evento="matricula_falha", codigo=codigo, turma=turma)
+            self.telemetria.registrar_erro("confirmacao", chave)
+            if alvo is not None and explicacao:
+                alvo["detalhe"] = explicacao
+            self.atualizar_alvo(chave, "falha")
+            self.emitir("matricula_falha", {**dados, "explicacao": explicacao})
 
     def encerrar_por_seguranca(self, motivo: str, explicacao: str) -> None:
         if self.motivo_forcado:
@@ -1276,12 +1389,10 @@ class MotorMatricula:
         resultados = []
         try:
             if not await w.realizar_login():
-                if w.motivo_falha_login == "recusado":
-                    self.motivo_forcado = "login_recusado"
-                    self._log_main(logging.ERROR, "❌ Verificação prévia: o SIGAA recusou o login. Confira matrícula e senha — "
-                                   "a execução não foi iniciada para não insistir com uma senha errada.", evento="verificacao_previa",
-                                   motivo="login_recusado")
-                    self.emitir("verificacao_previa", {"login": "recusado", "resultados": []})
+                if w.motivo_falha_login in ("recusado", "captcha"):
+                    self._log_main(logging.ERROR, "❌ Verificação prévia: o login não passou — a execução não foi iniciada "
+                                   "para não insistir.", evento="verificacao_previa", motivo=self.motivo_forcado)
+                    self.emitir("verificacao_previa", {"login": w.motivo_falha_login, "resultados": []})
                     return False
                 self._log_main(logging.WARNING, "⚠️ Verificação prévia: sem resposta do SIGAA no login — seguindo sem verificar.",
                                evento="verificacao_previa", motivo="sem_resposta")
@@ -1353,8 +1464,7 @@ class MotorMatricula:
             alvo["tentativas"] += 1
 
     def _progresso_login(self) -> Dict[str, int]:
-        prontos = sum(1 for w in list(self._workers) if w.estado not in ("iniciando", "logando") or w.contadores["buscas"])
-        return {"logados": prontos, "total": self.num_workers}
+        return {"logados": sum(1 for w in list(self._workers) if w.logado), "total": self.num_workers}
 
     def snapshot(self) -> Dict[str, Any]:
         """Cópia thread-safe do estado atual para as interfaces (lida de outra thread; só
@@ -1400,6 +1510,7 @@ class MotorMatricula:
             "disjuntor": {"estado": self.disjuntor.estado, "reabre_em_seg": round(self.disjuntor.segundos_para_reabrir()),
                           "aberturas": self.disjuntor.aberturas},
             "limite_req_por_seg": self.limitador.por_segundo,
+            "ritmo": self.ritmo.snapshot(), "limite_matriculas": self.limite_matriculas, "garantidas": self.garantidas,
             "alvos": alvos, "workers": workers, "contadores": dict(totais),
             "telemetria": self.telemetria.snapshot(),
             "tentativas": self.tentativas_publicas(),
@@ -1413,8 +1524,9 @@ class MotorMatricula:
         from app.versao import VERSAO_APP
         snap = self.snapshot()
         tel = snap["telemetria"]
-        alvos = [{k: a[k] for k in ("chave", "codigo", "turma", "departamento", "estado", "estado_rotulo", "vagas",
-                                   "buscas", "vagas_vistas", "tentativas")} for a in snap["alvos"]]
+        alvos = [{k: a.get(k) for k in ("chave", "codigo", "turma", "departamento", "estado", "estado_rotulo", "vagas",
+                                       "buscas", "vagas_vistas", "tentativas", "detalhe", "ultima_vaga_durou_seg")}
+                 for a in snap["alvos"]]
         contagem_estados = Counter(a["estado"] for a in alvos)
         inicio, fim = self.inicio_ts or time.time(), self.fim_ts or time.time()
         return {
@@ -1553,6 +1665,7 @@ class MotorMatricula:
         except Exception as e:
             self.log.error(f"[W{worker_id}] Worker engasgou gravemente e abortou a operação: {repr(e)}", extra={"worker_id": "MAIN"})
         finally:
+            worker.logado = False
             worker.mudar_estado("encerrado")
             await worker.fechar()
 
@@ -1577,6 +1690,9 @@ class MotorMatricula:
             self._liberado.set()
         controle = asyncio.create_task(self._controlar_horarios())
         supervisor = asyncio.create_task(self._supervisionar())
+        apoio = [asyncio.create_task(servico()) for servico in self.servicos]
+        acordado = ManterAcordado(self.manter_acordado and not self.demo)
+        acordado.ligar()
 
         try:
             titulo = "MODO MATRÍCULA AUTOMÁTICA" if self.modo == "matricula" else "MODO SOMENTE MONITORAMENTO"
@@ -1644,7 +1760,10 @@ class MotorMatricula:
             amostrador.cancel()
             controle.cancel()
             supervisor.cancel()
-            await asyncio.gather(amostrador, controle, supervisor, return_exceptions=True)
+            for tarefa in apoio:
+                tarefa.cancel()
+            await asyncio.gather(amostrador, controle, supervisor, *apoio, return_exceptions=True)
+            acordado.desligar()
             self.fim_ts = time.time()
             self.fase = "encerrado"
             self._fechar_estados_transitorios()

@@ -153,7 +153,7 @@ async def checar_conectividade_em_camadas() -> List[ResultadoChecagem]:
     if not (cfg.get("telegram_ativo") or cfg.get("ntfy_ativo") or cfg.get("alarme_ativo")):
         resultados.append(ResultadoChecagem("6. Notificações", None, "DESATIVADO — nenhum canal está ativado"))
     else:
-        resultados.append(ResultadoChecagem("6. Notificações", None, "NÃO TESTADO — use o botão 'Testar todos os canais' na aba Notificações"))
+        resultados.append(ResultadoChecagem("6. Notificações", None, "NÃO TESTADO — use o botão de testar os canais na aba Notificações"))
 
     return resultados
 

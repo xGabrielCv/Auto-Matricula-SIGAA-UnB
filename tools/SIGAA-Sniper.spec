@@ -1,28 +1,24 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
+import sys
 
-RAIZ = os.path.abspath(os.path.join(SPECPATH, '..'))
+sys.path.insert(0, SPECPATH)
+from pacote import EXCLUIR, arquivos_de_dados, preparar
+
+RAIZ = preparar(SPECPATH)
 
 a = Analysis(
     [os.path.join(RAIZ, 'main.py')],
     pathex=[RAIZ],
     binaries=[],
-    # Interface Web (HTML/CSS/JS) e a ajuda offline vão DENTRO do .exe —
-    # o programa funciona mesmo que só o executável seja copiado.
-    # Só os documentos de ajuda ao usuário: a pasta docs/ também guarda
-    # documentos internos de desenvolvimento, que não devem ir no pacote.
-    datas=[
-        (os.path.join(RAIZ, 'app/web/static'), 'app/web/static'),
-        (os.path.join(RAIZ, 'docs/GUIA_DE_USO.md'), 'docs'),
-        (os.path.join(RAIZ, 'docs/SEGURANCA.md'), 'docs'),
-    ],
+    datas=arquivos_de_dados(RAIZ),
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=EXCLUIR,
     noarchive=False,
-    optimize=0,
+    optimize=2,
 )
 pyz = PYZ(a.pure)
 

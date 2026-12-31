@@ -52,6 +52,13 @@ PAGINA_CONFIRMACAO = f"""<html><form id="j_id_jsp_123" action="{ACTION_CONFIRMAC
 <input type="hidden" name="javax.faces.ViewState" value="VS-CONF"></form></html>"""
 
 
+PAGINA_AVISO = """<html>Aviso importante<form action="/sigaa/telaAvisoLogon.jsf">
+<input type="hidden" name="javax.faces.ViewState" value="VS-AVISO"><input type="checkbox" name="naoMostrar" value="true">
+<input type="submit" name="continuar" value="Continuar >>"><input type="submit" name="sair" value="Sair"></form></html>"""
+TURMA_NO_PORTAL = """<table><tr><td>FGA0211 - CÁLCULO 1</td><td>S1</td><td>24M12</td>
+<td><form id="form_acessarTurmaVirtual_1"></form></td></tr></table>"""
+
+
 class SigaaSimulado:
     def __init__(self, vagas: int = 2, resposta_final: str = "Matrícula realizada com sucesso!"):
         self.vagas = vagas
@@ -65,6 +72,11 @@ class SigaaSimulado:
         self.sobrecarga_nas_primeiras = 0  # as N primeiras buscas respondem HTTP 503 (SIGAA sobrecarregado)
         self.timeouts_nas_primeiras = 0  # as N primeiras buscas estouram ReadTimeout
         self.sobrecarga_selecao_nas_primeiras = 0  # os N primeiros POSTs de seleção respondem HTTP 503
+        self.erro_confirmacao = None  # exceção (ou status HTTP) no lugar da resposta do POST final
+        self.confirma_mesmo_sem_responder = False  # o POST final valeu, só a resposta se perdeu
+        self.avisos_login = 0         # quantas telas "Continuar" aparecem depois do login
+        self.captcha = False
+        self.menu_portal = ""         # trecho extra do portal (ex.: jscook_action diferente)
         self.logins_simultaneos_max = 0
         self._logins_agora = 0
         self._buscas = 0
@@ -78,13 +90,20 @@ class SigaaSimulado:
             if self.falhas_rede_cas > 0:
                 self.falhas_rede_cas -= 1
                 raise httpx.ConnectError("rede simulada fora do ar", request=request)
+            if request.method == "POST" and self.captcha:
+                return httpx.Response(200, text="<html><div class='g-recaptcha'></div></html>")
+            if request.method == "POST" and self.avisos_login:
+                return httpx.Response(200, text=PAGINA_AVISO)
             return httpx.Response(200, text=PAGINA_CAS if request.method == "GET" else "<html>ok</html>")
+        if caminho == "/sigaa/telaAvisoLogon.jsf":
+            self.avisos_login -= 1
+            return httpx.Response(200, text=PAGINA_AVISO if self.avisos_login else "<html>ok</html>")
         if caminho.endswith("discente.jsf"):
-            if self.login_recusado:
+            if self.login_recusado or self.captcha or self.avisos_login:
                 return httpx.Response(200, text="<html>Usuário e/ou senha inválidos</html>")
             if self.portal_sem_menu and request.method == "GET":
                 return httpx.Response(200, text="<html>form_menu_discente (sem id/ViewState)</html>")
-            return httpx.Response(200, text=PAGINA_PORTAL if request.method == "GET" else PAGINA_BUSCA)
+            return httpx.Response(200, text=PAGINA_PORTAL + self.menu_portal if request.method == "GET" else PAGINA_BUSCA)
         if caminho.endswith("matricula_extraordinaria.jsf"):
             if request.method == "GET":
                 return httpx.Response(200, text=PAGINA_BUSCA)
@@ -102,6 +121,12 @@ class SigaaSimulado:
                 return httpx.Response(503, text="<html>Service Unavailable</html>")
             return httpx.Response(200, text=PAGINA_CONFIRMACAO)  # POST de seleção de turma
         if caminho == ACTION_CONFIRMACAO:
+            if self.confirma_mesmo_sem_responder:
+                self.menu_portal = TURMA_NO_PORTAL
+            if isinstance(self.erro_confirmacao, int):
+                return httpx.Response(self.erro_confirmacao, text="<html>erro</html>")
+            if self.erro_confirmacao:
+                raise self.erro_confirmacao("sem resposta", request=request)
             return httpx.Response(200, text=f"<html><div class='info'>{self.resposta_final}</div></html>")
         return httpx.Response(404, text="não simulado")
 
@@ -203,7 +228,8 @@ def test_bloqueio_por_regra_remove_disciplina(sigaa):
     sigaa.resposta_final = "Erro: pré-requisito não cumprido"
     motor, eventos = montar(dry_run=False)
     rodar(motor)
-    assert ("matricula_bloqueada", {"codigo": "FGA0211", "turma": "01"}) in eventos
+    bloqueio = next(d for t, d in eventos if t == "matricula_bloqueada")
+    assert (bloqueio["codigo"], bloqueio["turma"]) == ("FGA0211", "01") and "pré-requisito" in bloqueio["explicacao"]
     assert motor.alvos_ativos == {}
 
 
@@ -303,8 +329,8 @@ def test_login_recusado_nao_insiste_e_encerra_execucao(sigaa):
         motor.log.removeHandler(coletor)
     posts_cas = [r for r in sigaa.requisicoes if r[0] == "POST" and "sso-server" in r[1]]
     assert len(posts_cas) == 1, "senha recusada não pode ser reenviada em laço"
-    assert any("Nenhum worker conseguiu continuar" in m for m in coletor.mensagens)
-    assert eventos == []
+    assert motor.motivo_fim == "login_recusado"
+    assert [t for t, _d in eventos] == ["parada_seguranca"]
 
 
 def test_login_sem_rede_tenta_de_novo_ate_conseguir(sigaa, monkeypatch):

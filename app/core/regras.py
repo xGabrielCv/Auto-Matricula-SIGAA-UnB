@@ -108,6 +108,33 @@ def classificar_resposta_confirmacao(texto_erro: str) -> Dict[str, Any]:
             "decisao": "tentar_de_novo"}
 
 
+FRASES_SUCESSO = ("sucesso", "matrícula realizada", "operação realizada", "turma matriculada")
+# Marcas procuradas na página inteira (lógica da v4.0): bloqueio definitivo por regra acadêmica.
+FRASES_REGRA = ("pré-requisito", "choque de horário", "limite de crédito", "já encontra-se matriculado",
+                "já está matriculado", "mais de uma turma do componente")
+RE_SUCESSO_NEGADO = re.compile(r"(?:n[ãa]o|sem)\s+(?:\S+\s+){0,5}sucesso|n[ãa]o\s+(?:foi|pôde ser|pode ser)\s+realizada", re.I)
+RE_CLASSE_ERRO = re.compile(r"erro|error|alert|warn", re.I)
+
+
+def interpretar_confirmacao(html: str) -> Dict[str, Any]:
+    """Resultado do POST final: SUCESSO, ERRO_REGRA (sai da busca) ou FALHA (volta a procurar).
+
+    O bloco de erro manda no resto da página: um menu ou rodapé com a palavra "sucesso" não
+    transforma uma recusa reconhecida em matrícula. Uma mensagem de erro desconhecida ao lado
+    de uma frase de sucesso continua valendo como sucesso, como sempre foi."""
+    txt = (html or "").lower()
+    erros = [e.get_text(" ", strip=True) for e in BeautifulSoup(html or "", "html.parser").find_all(class_=RE_CLASSE_ERRO)]
+    mensagem = next((e for e in erros if e), "")[:400]
+    classe = classificar_resposta_confirmacao(mensagem)
+    recusa = classe["categoria"] != "desconhecido" or any(f in mensagem.lower() for f in FRASES_REGRA)
+    if not recusa and any(f in RE_SUCESSO_NEGADO.sub(" ", txt) for f in FRASES_SUCESSO):
+        return {"resultado": "SUCESSO", "mensagem": "", "categoria": "sucesso", "explicacao": "", "decisao": "remover"}
+    regra = any(f in txt for f in FRASES_REGRA)
+    if regra and classe["categoria"] == "desconhecido":
+        classe = classificar_resposta_confirmacao(txt)
+    return {"resultado": "ERRO_REGRA" if regra else "FALHA", "mensagem": mensagem, **classe}
+
+
 # ── Inspeção de turma para a verificação prévia (040) ─────────────────────
 
 def inspecionar_turma(html: str, codigo: str, turma: str) -> Dict[str, Any]:

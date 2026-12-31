@@ -38,7 +38,7 @@ import re
 import time
 from collections import deque
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 MARCADOR_SESSAO = "SESSAO_INICIADA"
 
@@ -46,7 +46,7 @@ MARCADOR_SESSAO = "SESSAO_INICIADA"
 _TIPO_POR_EVENTO = {
     "sessao_iniciada": "sessao", "busca": "busca", "sem_vagas": "sem_vagas", "vaga_detectada": "vaga",
     "timeout": "timeout", "falha_rede": "falha_rede", "erro_critico": "falha_rede",
-    "matricula_sucesso": "sucesso", "dry_run_interrompido": "dry_run",
+    "matricula_sucesso": "sucesso", "dry_run_interrompido": "dry_run", "tentativa_iniciada": "tentativa",
 }
 
 
@@ -72,8 +72,10 @@ def classificar(registro: dict) -> Optional[str]:
         return "falha_rede"
     if "SUCESSO ABSOLUTO" in msg or "DRY RUN SUCESSO" in msg:
         return "sucesso"
-    if "DRY RUN" in msg:
+    if "DRY RUN" in msg or "DRY_RUN" in msg:
         return "dry_run"
+    if "ASSUMINDO O TIRO" in msg:
+        return "tentativa"
     return None
 
 
@@ -204,6 +206,7 @@ class ColetorMetricas:
             "modo": None,
             "historico_vagas": {},  # seção 43: {"FGA0211-01": deque([(hora, vagas), ...], maxlen=30)}
         }
+        self._vaga_repetida: Tuple[str, int] = ("", 0)
         self.rps_window: deque = deque()
         self.bps_window: deque = deque()
         self.health_req_window: deque = deque()
@@ -249,7 +252,7 @@ class ColetorMetricas:
 
         ts_fila = agora_real if ao_vivo else event_ts
 
-        if worker != "MAIN" and worker not in self.stats["workers"]:
+        if worker not in ("MAIN", "PREVIA") and worker not in self.stats["workers"]:
             self.stats["workers"][worker] = {
                 "ultima_acao": "Aguardando...",
                 "latencia": 0,
@@ -259,7 +262,7 @@ class ColetorMetricas:
             }
 
         # 1. ERROS E ALERTAS
-        if nivel in ("WARNING", "ERROR", "CRITICAL") and tipo not in ("vaga", "sucesso", "dry_run"):
+        if nivel in ("WARNING", "ERROR", "CRITICAL") and tipo not in ("vaga", "sucesso", "dry_run", "tentativa"):
             self.stats["erros_totais"] += 1
             if ao_vivo:
                 self.health_err_window.append(ts_fila)
@@ -325,11 +328,20 @@ class ColetorMetricas:
                 m_qtd = re.search(r"\((\d+) vaga", msg)
                 qtd = int(m_qtd.group(1)) if m_qtd else 1
             self._registrar_historico_vaga(alvo_str, log_time_str, qtd)
-            self.stats["registro_vagas"].appendleft(f"[{log_time_str}] {worker} VAGA DETECTADA: {alvo_str}")
+            # A mesma vaga vista por vários workers seguidos vira uma linha só, com a contagem.
+            registro_vagas, repetida = self.stats["registro_vagas"], self._vaga_repetida
+            seguidas = repetida[1] + 1 if repetida[0] == alvo_str and registro_vagas else 1
+            if seguidas > 1:
+                registro_vagas.popleft()
+            self._vaga_repetida = (alvo_str, seguidas)
+            registro_vagas.appendleft(f"[{log_time_str}] {worker} VAGA DETECTADA: {alvo_str}"
+                                      + (f" (vista {seguidas}x seguidas)" if seguidas > 1 else ""))
             if worker in self.stats["workers"]:
                 self.stats["workers"][worker].update({"ultima_acao": "🚨 ACHOU VAGA!", "timestamp": event_ts})
         elif tipo == "sucesso":
-            self.stats["registro_vagas"].appendleft(f"[{log_time_str}] {worker} MATRICULADO COM SUCESSO!")
+            self._vaga_repetida = ("", 0)
+            self.stats["registro_vagas"].appendleft(f"[{log_time_str}] {worker} "
+                                                    + ("MATRÍCULA SIMULADA (DRY RUN)" if "DRY RUN" in msg else "MATRICULADO COM SUCESSO!"))
             if worker in self.stats["workers"]:
                 self.stats["workers"][worker].update({"ultima_acao": "🎉 MATRICULADO!", "timestamp": event_ts})
 

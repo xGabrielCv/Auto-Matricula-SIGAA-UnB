@@ -135,14 +135,15 @@ def test_pacote_de_suporte_sem_dados_pessoais(raiz_temporaria):
     tudo = "".join(z.read(n).decode("utf-8") for n in z.namelist())
     for segredo in ("200012345", "123.456.789-09", "s3nh@Forte", "JOAO DA SILVA", "01/02/2003"):
         assert segredo not in tudo, segredo
-    assert "Segurança: Carga alta" in z.read("diagnostico.txt").decode("utf-8")
+    assert "DIAGNÓSTICO CONCLUÍDO" in z.read("diagnostico.txt").decode("utf-8")
 
 
 # ── 067 / 047 ─────────────────────────────────────────────────────────────
 
 def test_configuracoes_inseguras():
     s = json.loads(json.dumps(PADROES_SETTINGS))
-    # Com os padrões, só a carga do perfil Intenso (o mesmo aviso da checklist de Execução).
+    assert alertas_de_configuracao(s, raiz="C:/Programas/Sniper") == []  # os padrões não acusam nada
+    s["num_workers"], s["intervalo_busca"] = 20, 0.3
     assert [a["id"] for a in alertas_de_configuracao(s, raiz="C:/Programas/Sniper")] == ["carga_alta"]
     s["num_workers"], s["intervalo_busca"] = 4, 1.5
     assert alertas_de_configuracao(s, raiz="C:/Programas/Sniper") == []
@@ -355,7 +356,7 @@ def test_assistente_confirmacao_aponta_a_etapa_que_falhou():
 
 
 def test_recomendacoes_e_aplicacao_validada():
-    s = carregar_settings()
+    s = {**carregar_settings(), "num_workers": 20, "intervalo_busca": 0.3}
     ultima = {"erros": {"timeout": 300}, "totais": {"requisicoes": 1000}, "latencia_ms": {"media": 100}}
     recs = {r["id"]: r for r in recomendar_configuracao(s, ultima=ultima)}
     assert recs["timeout"]["ajuste"] == {"timeout_req": 15}
@@ -373,7 +374,8 @@ from tests.test_web_api import H, aceitar, web  # noqa: E402,F401 (fixture reapr
 
 
 def test_api_web_fase5(web, raiz_temporaria):
-    _, _, c, _ = web
+    e, _, c, _ = web
+    e.settings.update(num_workers=20, intervalo_busca=0.3)
     assert c.get("/api/assistente", headers=H).status_code == 403  # aviso legal primeiro
     aceitar(c)
     a = c.get("/api/assistente", headers=H).json()

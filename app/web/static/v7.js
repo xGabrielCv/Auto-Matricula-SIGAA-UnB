@@ -603,6 +603,7 @@
     const r = await acao("POST", "/api/calendario/atualizar-saa", {}, { botao: ev.currentTarget });
     if (r) { toast(`SAA consultada: ${r.documentos} documento(s), ${(r.mudancas || []).length} mudança(s).`, "sucesso"); carregarCalendario(); }
   });
+  $("#mat-ics").addEventListener("click", () => baixar("/api/minha-matricula/grade.ics", "grade_de_aulas.ics"));
   $("#cal-ics").addEventListener("click", () => baixar("/api/calendario/exportar.ics", "calendario_unb.ics"));
   CARREGADORES["minha-matricula"] = () => { carregarMinhaMatricula(); carregarOperacoesAcademicas(); carregarCalendario(); };
 

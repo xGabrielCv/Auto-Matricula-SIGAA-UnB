@@ -56,6 +56,9 @@ def construir_motor(
         credenciais=sessao.notificacao,
         limite_janela=cfg_notif["limite_notificacoes_janela"],
         janela_seg=cfg_notif["janela_notificacoes_seg"],
+        vaga_repetir_min=cfg_notif.get("vaga_repetir_min", 5),
+        silencio=cfg_notif.get("silencio"),
+        link=(settings.get("urls") or {}).get("portal_discente", "") if cfg_notif.get("incluir_link", True) else "",
         alarme_repeticoes=cfg_notif["alarme"]["repeticoes"],
         alarme_duracao_seg=cfg_notif["alarme"]["duracao_seg"],
         logger=logger,
@@ -92,8 +95,14 @@ def construir_motor(
         alertas=settings.get("alertas"),
         transporte=transporte,
         demo=demo,
+        limite_matriculas=settings.get("limite_matriculas", 0),
+        manter_acordado=bool(settings.get("manter_acordado", True)),
         resumo_intervalo_horas=(cfg_notif.get("resumo_intervalo_horas", 6)
                                 if cfg_notif["eventos"].get("resumo_periodico") else 0),
     )
     motor.aguardar_notificacoes = gerenciador.aguardar_pendentes
+    if cfg_notif.get("telegram_comandos") and cfg_notif["telegram_ativo"] and sessao.notificacao.telegram_configurado():
+        from app.notifications.telegram import ComandosTelegram
+        motor.servicos.append(ComandosTelegram(motor, sessao.notificacao.telegram_token, sessao.notificacao.telegram_chat_id,
+                                               logger).rodar)
     return motor

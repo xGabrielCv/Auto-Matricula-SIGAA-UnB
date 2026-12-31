@@ -1,5 +1,5 @@
 """
-Gerenciamento avançado de matrículas com segurança transacional (SIGAA Sniper 7.1.0).
+Gerenciamento avançado de matrículas com segurança transacional.
 
 Suporta três operações acadêmicas sensíveis:
   - `troca`       : fluxo completo com estados granulares (fluxo oficial simulado ou

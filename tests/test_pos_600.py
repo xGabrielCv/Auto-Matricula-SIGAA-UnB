@@ -246,7 +246,7 @@ def test_arquivos_corrompidos_nao_quebram(raiz_temporaria):
     (raiz_temporaria / "data" / "historico.db").write_bytes(b"lixo" * 500)
     (raiz_temporaria / "config" / "settings.json").write_text("{quebrado", encoding="utf-8")
     (raiz_temporaria / "config" / "disciplinas.json").write_text("[{\"codigo\": 1}]", encoding="utf-8")
-    assert carregar_settings()["num_workers"] == 20 and carregar_disciplinas() == []
+    assert carregar_settings()["num_workers"] == 8 and carregar_disciplinas() == []
     assert historico.listar_execucoes() == []  # recuperou: guardou o danificado e recriou
     guardados = [n for n in os.listdir(raiz_temporaria / "data") if n.startswith("historico.db.corrompido-")]
     assert len(guardados) == 1

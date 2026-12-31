@@ -77,7 +77,7 @@ def test_recarregar_telas_apos_restaurar(app_gui):
     app_gui.disciplinas.append(Disciplina("FGA0211", "01", 673))
     app_gui.sessao.sigaa.usuario = "200012345"
     app_gui.recarregar_telas()
-    assert tela_av.var_workers.get() == 20
+    assert tela_av.var_workers.get() == 8
     assert app_gui._telas["disciplinas"].tree.get_children() == ("0",)
     assert app_gui._telas["credenciais"].var_usuario.get() == "200012345"
 
@@ -129,7 +129,7 @@ def test_barra_de_status_reflete_modo_e_matricula_real(app_gui):
 
 def test_preset_de_carga_na_tela_avancada(app_gui):
     tela = app_gui._telas["avancado"]
-    assert tela.var_preset.get() == "Intenso (padrão original)"
+    assert tela.var_preset.get() == "Moderado (recomendado)"
     tela.var_preset.set("Leve")
     tela._aplicar_preset()
     assert tela.var_workers.get() == 4 and tela.var_intervalo.get() == 1.5
@@ -320,6 +320,8 @@ def test_observabilidade_na_gui(app_gui, monkeypatch, tmp_path, raiz_temporaria)
 
     # Diagnóstico: completo com segurança, recomendações, páginas e pacote de suporte.
     tela = app_gui._telas["diagnostico"]
+    app_gui.settings.update(num_workers=20, intervalo_busca=0.3)
+    app_gui.salvar_settings()
     tela._rodar_thread()
     app_gui.update()
     assert "Segurança: Carga alta" in tela.txt.get("1.0", "end")
@@ -358,7 +360,7 @@ def test_perfis_versoes_e_acoes_na_gui(app_gui, monkeypatch):
     app_gui.settings["num_workers"] = 3
     app_gui.salvar_settings()
     av._aplicar_perfil()
-    assert app_gui.settings["num_workers"] == 20 and av.var_workers.get() == 20  # telas recarregadas
+    assert app_gui.settings["num_workers"] == 8 and av.var_workers.get() == 8  # telas recarregadas
     janela = av._versoes()
     arvore = [w for w in janela.winfo_children() if w.winfo_class() == "Treeview"][0]
     assert arvore.get_children()
@@ -429,3 +431,14 @@ def test_seletor_de_departamentos_da_gui(app_gui):
     j.lista.selection_set(0)
     j._escolher()
     assert j.resultado[0] == 673
+
+
+def test_execucao_recolhe_o_que_nem_todo_mundo_usa(app_gui):
+    tela = app_gui._telas["execucao"]
+    tela._mostrar_mais(False)
+    app_gui.settings["limite_matriculas"] = 0
+    tela.recarregar()
+    assert not tela.mais.winfo_manager()
+    app_gui.settings["limite_matriculas"] = 1  # opção em uso nunca fica escondida
+    tela.recarregar()
+    assert tela.mais.winfo_manager() == "pack"

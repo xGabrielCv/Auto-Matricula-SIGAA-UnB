@@ -224,10 +224,13 @@ def textos_ajuda() -> dict:
 # rótulos na Web, na interface gráfica e no terminal.
 ROTULOS_EVENTOS_NOTIFICACAO = {
     "vaga_detectada": "Vaga encontrada",
+    "vaga_fechada": "Vaga ocupada (estava aberta e sumiu)",
     "matricula_sucesso": "Matrícula confirmada",
+    "matricula_incerta": "Confirmação sem resposta do SIGAA (confira no portal)",
     "matricula_falha": "Tentativa de matrícula falhou (retry automático)",
     "matricula_bloqueada": "Disciplina bloqueada pelo SIGAA (pré-requisito/choque)",
     "erro_critico": "Erro crítico",
+    "parada_seguranca": "Execução parada por segurança (login recusado, CAPTCHA, dados incorretos)",
     "alerta_limiar": "Alertas de problema (muitos erros, SIGAA sem responder, lentidão, manutenção)",
     "worker_reiniciado": "Worker travado recriado automaticamente",
     "resumo_periodico": "Resumo periódico da execução (\"está tudo bem?\")",

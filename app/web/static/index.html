@@ -30,21 +30,22 @@
       </div>
       <nav>
         <ul class="menu" id="menu">
+          <li class="menu-titulo">Matrícula</li>
           <li><button type="button" data-tela="execucao"><span aria-hidden="true">▶️</span> Execução</button></li>
           <li><button type="button" data-tela="dashboard"><span aria-hidden="true">📊</span> Dashboard</button></li>
           <li><button type="button" data-tela="catalogo"><span aria-hidden="true">🔎</span> Catálogo</button></li>
           <li><button type="button" data-tela="planejamento"><span aria-hidden="true">🗓️</span> Planejamento</button></li>
           <li><button type="button" data-tela="minha-matricula"><span aria-hidden="true">🎓</span> Minha Matrícula</button></li>
-          <li class="menu-separador" aria-hidden="true"></li>
+          <li class="menu-titulo">Análise</li>
           <li><button type="button" data-tela="historico"><span aria-hidden="true">🗂️</span> Histórico</button></li>
           <li><button type="button" data-tela="desempenho"><span aria-hidden="true">⚡</span> Desempenho</button></li>
           <li><button type="button" data-tela="logs"><span aria-hidden="true">📜</span> Logs</button></li>
-          <li class="menu-separador" aria-hidden="true"></li>
+          <li class="menu-titulo">Configurar</li>
           <li><button type="button" data-tela="credenciais"><span aria-hidden="true">🔑</span> Credenciais</button></li>
           <li><button type="button" data-tela="disciplinas"><span aria-hidden="true">📚</span> Disciplinas</button></li>
           <li><button type="button" data-tela="notificacoes"><span aria-hidden="true">🔔</span> Notificações</button></li>
           <li><button type="button" data-tela="avancado"><span aria-hidden="true">⚙️</span> Config. Avançadas</button></li>
-          <li class="menu-separador" aria-hidden="true"></li>
+          <li class="menu-titulo">Suporte</li>
           <li><button type="button" data-tela="diagnostico"><span aria-hidden="true">🩺</span> Diagnóstico</button></li>
           <li><button type="button" data-tela="experimental"><span aria-hidden="true">🧪</span> Experimental</button></li>
           <li><button type="button" data-tela="ajuda"><span aria-hidden="true">❓</span> Ajuda</button></li>
@@ -52,8 +53,10 @@
         </ul>
       </nav>
       <div class="barra-lateral-rodape">
-        <button type="button" class="botao botao-fantasma botao-bloco" id="botao-tema" aria-label="Alternar tema claro/escuro">🌓 Tema</button>
-        <button type="button" class="botao botao-fantasma botao-bloco" id="botao-exibicao">🔠 Exibição</button>
+        <div class="lado-a-lado">
+          <button type="button" class="botao botao-fantasma" id="botao-tema" aria-label="Alternar tema claro/escuro">🌓 Tema</button>
+          <button type="button" class="botao botao-fantasma" id="botao-exibicao">🔠 Exibição</button>
+        </div>
         <button type="button" class="botao botao-perigo-contorno botao-bloco" id="botao-encerrar">⏻ Encerrar</button>
       </div>
     </aside>
@@ -114,23 +117,22 @@
                 <p class="aviso-real" id="aviso-matricula-real" hidden>⚠️ DRY RUN desligado: a matrícula será <b>confirmada de verdade</b> no SIGAA quando houver vaga.</p>
               </div>
 
-              <h3>Agendar início <span class="texto-suave">(opcional)</span></h3>
-              <div class="campo-linha">
-                <label for="exec-agendar" class="rotulo-visivel">Data e hora</label>
-                <input type="datetime-local" id="exec-agendar" step="1">
-                <button type="button" class="botao botao-fantasma" id="exec-agendar-limpar">Limpar</button>
-              </div>
-              <p class="dica">Deixe em branco para começar imediatamente.</p>
-
-              <h3>Encerrar automaticamente <span class="texto-suave">(opcional)</span></h3>
-              <div class="campo-linha">
-                <label for="exec-fim" class="rotulo-visivel">Data e hora</label>
-                <input type="datetime-local" id="exec-fim" step="1">
-                <button type="button" class="botao botao-fantasma" id="exec-fim-limpar">Limpar</button>
-              </div>
-
               <details class="opcoes-extras" id="exec-mais">
-                <summary>Janela diária, relógio do SIGAA e verificação prévia</summary>
+                <summary>Mais opções: agendar, janela diária, limite de matrículas…</summary>
+                <h3>Agendar início <span class="texto-suave">(opcional)</span></h3>
+                <div class="campo-linha">
+                  <label for="exec-agendar" class="rotulo-visivel">Data e hora</label>
+                  <input type="datetime-local" id="exec-agendar" step="1">
+                  <button type="button" class="botao botao-fantasma" id="exec-agendar-limpar">Limpar</button>
+                </div>
+                <p class="dica">Deixe em branco para começar imediatamente.</p>
+
+                <h3>Encerrar automaticamente <span class="texto-suave">(opcional)</span></h3>
+                <div class="campo-linha">
+                  <label for="exec-fim" class="rotulo-visivel">Data e hora</label>
+                  <input type="datetime-local" id="exec-fim" step="1">
+                  <button type="button" class="botao botao-fantasma" id="exec-fim-limpar">Limpar</button>
+                </div>
                 <label class="interruptor"><input type="checkbox" id="exec-janela-ativa"><span class="interruptor-trilho" aria-hidden="true"></span>
                   <span><strong>Rodar só numa janela diária</strong> — fora dela as buscas pausam sozinhas e voltam no próximo horário</span></label>
                 <div class="campo-linha janela-horarios">
@@ -140,6 +142,7 @@
                 <fieldset class="dias-semana" id="exec-janela-dias"><legend class="rotulo-visivel">Dias</legend></fieldset>
                 <label class="caixa"><input type="checkbox" id="exec-relogio"> Agendar pelo relógio do SIGAA (corrige a diferença do relógio deste computador)</label>
                 <label class="caixa"><input type="checkbox" id="exec-verificacao"> Verificar login e disciplinas antes de começar (recomendado)</label>
+                <div class="formulario" data-opcoes="execucao"></div>
               </details>
 
               <label class="interruptor bloco-demo">
@@ -511,7 +514,7 @@
         <section class="tela" id="tela-notificacoes" data-titulo="Notificações" hidden>
           <p class="texto-suave">Opcional — o programa funciona normalmente com tudo desligado aqui.</p>
           <form id="form-notificacoes" class="formulario" autocomplete="off" novalidate>
-            <div class="grade-3">
+            <div class="colunas colunas-3">
               <fieldset class="cartao">
                 <legend>Telegram</legend>
                 <label class="interruptor"><input type="checkbox" name="telegram_ativo"><span class="interruptor-trilho" aria-hidden="true"></span><span>Ativar notificações por Telegram</span></label>
@@ -521,6 +524,7 @@
                   <button type="button" class="botao botao-fantasma botao-pequeno" data-ajuda="telegram">Como configurar?</button>
                   <button type="button" class="botao botao-secundario botao-pequeno" data-testar="telegram">Enviar teste</button>
                 </div>
+                <div class="formulario" data-opcoes="telegram"></div>
               </fieldset>
               <fieldset class="cartao">
                 <legend>ntfy</legend>
@@ -542,8 +546,6 @@
                   <button type="button" class="botao botao-secundario botao-pequeno" data-testar="alarme">Testar alarme</button>
                 </div>
               </fieldset>
-            </div>
-            <div class="grade-3">
               <fieldset class="cartao">
                 <legend>🪟 Notificação do Windows</legend>
                 <label class="interruptor"><input type="checkbox" name="windows_ativo"><span class="interruptor-trilho" aria-hidden="true"></span><span>Mostrar um aviso na área de notificações do Windows</span></label>
@@ -582,12 +584,14 @@
                   <button type="button" class="botao botao-secundario botao-pequeno" data-testar="email">Enviar teste</button>
                 </div>
               </fieldset>
-            </div>
-            <div class="grade-2">
               <fieldset class="cartao">
                 <legend>Quais eventos notificar</legend>
                 <div id="notif-eventos" class="lista-checks"></div>
+                <details><summary>Mais eventos</summary><div id="notif-eventos-mais" class="lista-checks"></div></details>
                 <label>Resumo periódico a cada (horas)<input name="resumo_intervalo_horas" type="number" min="0.5" max="48" step="0.5"></label>
+              </fieldset>
+              <fieldset class="cartao" data-opcoes="avisos">
+                <legend>⏱️ Quando avisar</legend>
               </fieldset>
               <fieldset class="cartao">
                 <legend>Salvar dados de notificação neste computador</legend>
@@ -595,36 +599,56 @@
                 <label class="caixa"><input type="checkbox" name="lembrar" id="notif-lembrar"> Salvar neste computador</label>
               </fieldset>
             </div>
-            <div class="acoes">
-              <button type="submit" class="botao botao-primario">💾 Salvar configuração de notificações</button>
-              <button type="button" class="botao botao-secundario" data-testar="todos">🔔 Testar todos os canais habilitados</button>
-            </div>
             <div id="notif-resultado" class="resultado-testes" aria-live="polite"></div>
+            <div class="barra-salvar">
+              <button type="submit" class="botao botao-primario">💾 Salvar</button>
+              <button type="button" class="botao botao-secundario" data-testar="todos">🔔 Testar canais ligados</button>
+              <span class="nao-salvo" role="status">● Há alterações não salvas</span>
+            </div>
           </form>
         </section>
 
         <!-- ⚙️ AVANÇADO -->
         <section class="tela" id="tela-avancado" data-titulo="Configurações Avançadas" hidden>
-          <p class="texto-suave">Só mexa aqui se souber o que está fazendo. Clique nos <b>?</b> para entender cada opção.</p>
+          <p class="texto-suave">Os valores padrão já funcionam: mude só o que precisar. Clique nos <b>?</b> para entender cada opção.</p>
+          <label class="busca-opcoes">🔎 <span class="visualmente-oculto">Encontrar uma opção</span>
+            <input type="search" id="avancado-busca" placeholder="Encontrar uma opção — ex: porta, histórico, timeout" autocomplete="off"></label>
+          <div class="abas" role="tablist" aria-label="Assunto das configurações" id="avancado-abas">
+            <button type="button" role="tab" data-grupo-aba="essencial" aria-selected="true">Essencial</button>
+            <button type="button" role="tab" data-grupo-aba="protecao" aria-selected="false">Proteção e alertas</button>
+            <button type="button" role="tab" data-grupo-aba="dados" aria-selected="false">Histórico e logs</button>
+            <button type="button" role="tab" data-grupo-aba="interface" aria-selected="false">Interface Web e endereços</button>
+            <button type="button" role="tab" data-grupo-aba="backup" aria-selected="false">Perfis e backup</button>
+          </div>
+          <p class="vazio" id="avancado-busca-vazio" hidden>Nenhuma opção com esse texto.</p>
           <form id="form-avancado" class="formulario" novalidate>
-            <div class="grade-2">
-              <fieldset class="cartao">
-                <legend>Desempenho</legend>
+            <div class="colunas">
+              <fieldset class="cartao" data-grupo="essencial">
+                <legend>⚡ Velocidade das buscas</legend>
                 <label><span class="rotulo-linha">Perfil de carga <button type="button" class="ajuda-mini" data-ajuda="avancado_carga" aria-label="Ajuda: perfil de carga">?</button></span>
                   <select name="preset_carga" id="avancado-preset"></select></label>
+                <p class="carga-estimada" id="avancado-carga" aria-live="polite"></p>
+                <details id="avancado-fino">
+                <summary>Ajuste fino (workers, intervalo e timeout)</summary>
+                <div class="formulario">
                 <label><span class="rotulo-linha">Quantidade de workers <button type="button" class="ajuda-mini" data-ajuda="avancado_workers" aria-label="Ajuda: workers">?</button></span><input name="num_workers" type="number" min="1" max="100"></label>
                 <label><span class="rotulo-linha">Intervalo entre buscas (segundos) <button type="button" class="ajuda-mini" data-ajuda="avancado_intervalo" aria-label="Ajuda: intervalo">?</button></span><input name="intervalo_busca" type="number" min="0.05" max="60" step="0.05"></label>
                 <label><span class="rotulo-linha">Timeout de requisição (segundos) <button type="button" class="ajuda-mini" data-ajuda="avancado_timeout" aria-label="Ajuda: timeout">?</button></span><input name="timeout_req" type="number" min="1" max="120"></label>
-                <p class="carga-estimada" id="avancado-carga" aria-live="polite"></p>
+                </div>
+                </details>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="protecao">
                 <legend>🧯 Proteção de carga</legend>
                 <label><span class="rotulo-linha">Teto de buscas por segundo (0 = sem teto) <button type="button" class="ajuda-mini" data-ajuda="avancado_protecao" aria-label="Ajuda: proteção de carga">?</button></span>
                   <input name="protecao.limite_req_por_seg" type="number" min="0" max="200" step="1"></label>
                 <label>Logins simultâneos no CAS<input name="protecao.logins_simultaneos" type="number" min="1" max="20"></label>
                 <label class="caixa"><input type="checkbox" name="protecao.disjuntor"> Pausar automaticamente quando o SIGAA ficar instável (disjuntor)</label>
+                <div class="formulario" data-opcoes="protecao"></div>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="essencial" data-opcoes="abertura">
+                <legend>🚀 Ao abrir o programa</legend>
+              </fieldset>
+              <fieldset class="cartao" data-grupo="essencial">
                 <legend>Execução</legend>
                 <label class="caixa"><input type="checkbox" name="abrir_dashboard_ao_iniciar"> Abrir dashboard automaticamente ao iniciar <button type="button" class="ajuda-mini" data-ajuda="avancado_dashboard_auto" aria-label="Ajuda: dashboard">?</button></label>
                 <label class="caixa"><input type="checkbox" name="carregar_ultima_execucao"> Carregar dados da última execução ao abrir <button type="button" class="ajuda-mini" data-ajuda="avancado_carregar_ultima" aria-label="Ajuda: carregar última execução">?</button></label>
@@ -632,17 +656,17 @@
                 <label><span class="rotulo-linha">Nível de log no console <button type="button" class="ajuda-mini" data-ajuda="avancado_debug" aria-label="Ajuda: nível de log">?</button></span>
                   <select name="nivel_log_console"><option>INFO</option><option>DEBUG</option></select></label>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="dados">
                 <legend>Logs (dumps de debug HTML)</legend>
                 <label>Tamanho máximo (MB, informativo)<input name="logs.tamanho_max_mb" type="number" min="1" max="500"></label>
                 <label><span class="rotulo-linha">Arquivos antigos mantidos <button type="button" class="ajuda-mini" data-ajuda="avancado_logs_qtd" aria-label="Ajuda: arquivos mantidos">?</button></span><input name="logs.arquivos_mantidos" type="number" min="0" max="50"></label>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="dados">
                 <legend>JSON de auditoria (log principal)</legend>
                 <label><span class="rotulo-linha">Tamanho máximo por arquivo (MB) <button type="button" class="ajuda-mini" data-ajuda="avancado_logs_tamanho" aria-label="Ajuda: tamanho do log">?</button></span><input name="json_audit.tamanho_max_mb" type="number" min="1" max="500"></label>
                 <label>Arquivos antigos mantidos<input name="json_audit.arquivos_mantidos" type="number" min="0" max="50"></label>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="interface">
                 <legend>🌐 Interface Web</legend>
                 <label>Endereço (host)<input name="web.host" autocomplete="off"></label>
                 <label>Porta<input name="web.porta" type="number" min="1024" max="65535"></label>
@@ -651,7 +675,7 @@
                 <label>Encerrar a sessão após (minutos sem uso, 0 = nunca)<input name="web.expirar_inatividade_min" type="number" min="0" max="720"></label>
                 <p class="dica">Mudanças valem na próxima vez que a Interface Web for aberta. Mantenha <code>127.0.0.1</code> para que só este computador tenha acesso.</p>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="protecao">
                 <legend>🔔 Alertas de problema</legend>
                 <label class="caixa"><input type="checkbox" name="alertas.ativo"> Avisar quando algo parecer errado durante a execução</label>
                 <label>Taxa de erro acima de (%)<input name="alertas.taxa_erro_pct" type="number" min="5" max="100"></label>
@@ -660,13 +684,13 @@
                 <label>Nenhuma busca por (minutos)<input name="alertas.sem_busca_min" type="number" min="1" max="120"></label>
                 <p class="dica">Os alertas aparecem no Dashboard e na central de avisos; para recebê-los no Telegram/ntfy, marque "Alertas de problema" em Notificações. Nunca disparam com a execução pausada.</p>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="dados">
                 <legend>🗂️ Histórico de execuções</legend>
                 <label class="caixa"><input type="checkbox" name="historico.ativo"> Gravar cada execução no histórico (<code>data/historico.db</code>)</label>
                 <label>Guardar por quantos dias (0 = para sempre)<input name="historico.dias_retencao" type="number" min="0" max="3650"></label>
                 <p class="dica">Sem credenciais: só disciplinas, contagens e tempos. Para apagar tudo, use a tela Histórico.</p>
               </fieldset>
-              <fieldset class="cartao">
+              <fieldset class="cartao" data-grupo="dados">
                 <legend>Espaço em disco usado pelo programa</legend>
                 <p id="avancado-espaco">—</p>
                 <div class="acoes acoes-compactas">
@@ -675,7 +699,7 @@
                 </div>
               </fieldset>
             </div>
-            <fieldset class="cartao">
+            <fieldset class="cartao" data-grupo="interface">
               <legend>URLs do SIGAA</legend>
               <p class="alerta alerta-aviso">⚠️ Só altere se souber o que está fazendo. <button type="button" class="ajuda-mini" data-ajuda="avancado_urls" aria-label="Ajuda: URLs">?</button></p>
               <div id="avancado-urls" class="formulario"></div>
@@ -685,11 +709,11 @@
               </div>
               <ul class="lista-diagnostico" id="avancado-urls-teste"></ul>
             </fieldset>
-            <div class="acoes"><button type="submit" class="botao botao-primario">💾 Salvar configurações avançadas</button></div>
+            <div class="barra-salvar"><button type="submit" class="botao botao-primario">💾 Salvar</button><span class="nao-salvo" role="status">● Há alterações não salvas</span></div>
           </form>
 
           <div class="grade-2">
-            <div class="cartao" id="perfis-cartao">
+            <div class="cartao" data-grupo="backup" id="perfis-cartao">
               <h2>🎛️ Perfis</h2>
               <p class="texto-suave">Guarde cenários prontos — ex: "Acompanhar (calmo)" e "Semana de matrícula" — com modo, desempenho, proteção, janela, alertas, notificações e disciplinas. O DRY RUN nunca muda ao aplicar um perfil.</p>
               <ul class="lista-diagnostico" id="perfis-lista"></ul>
@@ -698,7 +722,7 @@
                 <button type="submit" class="botao botao-secundario">💾 Salvar perfil</button>
               </form>
             </div>
-            <div class="cartao">
+            <div class="cartao" data-grupo="backup">
               <h2>↩️ Versões anteriores</h2>
               <p class="texto-suave">Cada alteração de configurações ou de disciplinas guarda a versão anterior (as 20 mais recentes de cada). Restaurar também guarda a atual — dá para desfazer.</p>
               <div class="tabela-rolavel tabela-curta">
@@ -712,7 +736,7 @@
           </div>
 
           <div class="grade-2">
-            <div class="cartao">
+            <div class="cartao" data-grupo="backup">
               <h2>Restaurar configurações padrão</h2>
               <p class="texto-suave">Nunca afeta credenciais (elas não ficam salvas de qualquer forma).</p>
               <div id="avancado-secoes" class="lista-checks"></div>
@@ -721,7 +745,7 @@
                 <button type="button" class="botao botao-perigo-contorno" id="avancado-restaurar-tudo">↩️ Restaurar TUDO</button>
               </div>
             </div>
-            <div class="cartao">
+            <div class="cartao" data-grupo="backup">
               <h2>Configurações exportáveis / backup</h2>
               <p class="texto-suave">Exporta/importa disciplinas e preferências para levar a outro computador, ou como backup local. NUNCA inclui credenciais.</p>
               <div class="acoes acoes-compactas">
@@ -986,7 +1010,10 @@
               </div>
             </div>
             <div class="cartao">
-              <h2>Grade Semanal Consolidada</h2>
+              <div class="cartao-cabecalho">
+                <h2>Grade Semanal Consolidada</h2>
+                <button type="button" class="botao botao-secundario botao-pequeno" id="mat-ics" title="Arquivo .ics com as aulas confirmadas, para o Google Agenda, Outlook ou celular">📅 Levar para o calendário</button>
+              </div>
               <div class="tabela-rolavel" id="mat-grade-wrap"></div>
             </div>
           </div>
@@ -1104,7 +1131,7 @@
 
             <div class="cartao">
               <div class="cartao-cabecalho">
-                <h2>Comparação de Desempenho (v6.2.0 vs v7.0.0 vs v7.1.0 e entre execuções)</h2>
+                <h2>Comparação de Desempenho (entre versões e entre execuções)</h2>
                 <button type="button" class="botao botao-perigo-contorno botao-pequeno nao-imprimir" id="bench-apagar">🗑️ Limpar histórico</button>
               </div>
               <div class="campo-linha nao-imprimir">

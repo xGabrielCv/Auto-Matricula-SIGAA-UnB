@@ -195,18 +195,20 @@ def test_fluxo_completo_no_navegador(servidor, navegador):
 
     # ── Configurações avançadas: validação e confirmação de URL ──
     pagina.click("#menu button[data-tela=avancado]")
-    expect(pagina.locator("#form-avancado [name=num_workers]")).to_have_value("20")  # formulário carregado
+    expect(pagina.locator("#form-avancado [name=num_workers]")).to_have_value("8")  # formulário carregado
+    pagina.click("#avancado-fino summary")
     pagina.fill("#form-avancado [name=num_workers]", "500")
     pagina.click("#form-avancado button[type=submit]")
     expect(pagina.locator("#dialogo")).to_be_visible()
     expect(pagina.locator("#dialogo-conteudo")).to_contain_text("workers")
     pagina.locator("#dialogo-botoes button").click()
     pagina.fill("#form-avancado [name=num_workers]", "4")
+    pagina.click("#avancado-abas [data-grupo-aba=interface]")
     pagina.fill("#form-avancado [name='url.sigaa_base']", "https://sigaa.exemplo")
     pagina.click("#form-avancado button[type=submit]")
     expect(pagina.locator("#dialogo-titulo")).to_have_text("Confirmar alteração de URLs")
     pagina.locator("#dialogo-botoes button", has_text="Cancelar").click()
-    assert e.settings["num_workers"] == 20  # cancelou: nada salvo
+    assert e.settings["num_workers"] == 8  # cancelou: nada salvo
     foto(pagina, "07_avancado")
 
     # ── Notificações sem canal: aviso claro ──
@@ -337,7 +339,8 @@ def test_recursos_da_fase_1_no_navegador(servidor, navegador):
 
     # ── 043: perfil de carga com estimativa ao vivo ──
     pagina.click("#menu button[data-tela=avancado]")
-    expect(pagina.locator("#avancado-carga")).to_contain_text("(alta)")
+    expect(pagina.locator("#avancado-carga")).to_contain_text("(moderada)")
+    pagina.click("#avancado-fino summary")
     pagina.select_option("#avancado-preset", "leve")
     expect(pagina.locator("#form-avancado [name=num_workers]")).to_have_value("4")
     expect(pagina.locator("#avancado-carga")).to_contain_text("(baixa)")
@@ -695,6 +698,7 @@ def test_observabilidade_no_navegador(servidor, navegador, raiz_temporaria):
 
     # Testar endereços: nada fora de unb.br é acessado.
     pagina.click("#menu button[data-tela=avancado]")
+    pagina.fill("#avancado-busca", "endereços")  # a busca acha a opção em qualquer aba
     campos = pagina.locator("#avancado-urls input")
     expect(campos.first).to_be_visible()
     for i in range(campos.count()):
@@ -735,13 +739,16 @@ def test_recursos_pro_no_navegador(servidor, navegador, raiz_temporaria):
 
     # 042 / 045: perfil salvo e aplicado; versão anterior restaurada
     pagina.click("#menu button[data-tela=avancado]")
+    pagina.click("#avancado-abas [data-grupo-aba=backup]")
     pagina.fill("#form-perfil [name=nome]", "Calmo")
     pagina.click("#form-perfil button[type=submit]")
     expect(pagina.locator("#perfis-lista")).to_contain_text("Calmo")
     campo_workers = pagina.locator("#form-avancado [name=num_workers]")
+    pagina.click("#avancado-abas [data-grupo-aba=essencial]")
     campo_workers.fill("6")
     pagina.click("#form-avancado button[type=submit]")
     expect(pagina.locator(".toast", has_text="Configurações avançadas salvas")).to_be_visible()
+    pagina.click("#avancado-abas [data-grupo-aba=backup]")
     pagina.locator("#perfis-lista button", has_text="Aplicar").click()
     pagina.locator("#dialogo-botoes button", has_text="Aplicar perfil").click()
     expect(pagina.locator(".toast", has_text="aplicado")).to_be_visible()
@@ -764,20 +771,29 @@ def test_recursos_pro_no_navegador(servidor, navegador, raiz_temporaria):
 
     # 080-082 / 065: novos canais e texto do cofre
     pagina.click("#menu button[data-tela=notificacoes]")
+    expect(pagina.locator("[name=webhook_formato]")).to_be_hidden()  # canal desligado não ocupa a tela
+    pagina.locator("label:has([name=webhook_ativo])").click()
+    pagina.locator("label:has([name=email_ativo])").click()
     expect(pagina.locator("[name=webhook_formato]")).to_be_visible()
     expect(pagina.locator("#notif-cofre-texto")).not_to_be_empty()
     pagina.fill("[name='email.servidor']", "smtp.exemplo.com")
     pagina.select_option("[name=webhook_formato]", "slack")
+    pagina.locator("label:has([name=webhook_ativo])").click()
+    pagina.locator("label:has([name=email_ativo])").click()
+    pagina.check("[name='opcao.notificacoes.silencio.ativo']")
+    pagina.fill("[name='opcao.notificacoes.silencio.inicio']", "22:30")
     pagina.click("#form-notificacoes button[type=submit]")
     expect(pagina.locator(".toast", has_text="Configuração salva")).to_be_visible()
     assert e.settings["notificacoes"]["email"]["servidor"] == "smtp.exemplo.com"
+    assert e.settings["notificacoes"]["silencio"] == {"ativo": True, "inicio": "22:30", "fim": "07:00"}
+    assert e.settings["notificacoes"]["eventos"]["vaga_detectada"] is True
 
     # 087: exibição compacta e texto maior
     pagina.click("#botao-exibicao")
     pagina.locator("#dialogo-conteudo button", has_text="Compacta").click()
     pagina.locator("#dialogo-conteudo button", has_text="115%").click()
     assert pagina.evaluate("document.documentElement.dataset.densidade") == "compacta"
-    assert pagina.evaluate("getComputedStyle(document.body).fontSize") == "17.25px"
+    assert pagina.evaluate("getComputedStyle(document.body).fontSize") == "18.4px"
     pagina.keyboard.press("Escape")
 
     # 007: tour pela paleta de ações

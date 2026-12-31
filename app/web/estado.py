@@ -42,7 +42,7 @@ from app.core.diagnostics import (
 )
 from app.core.disclaimer import CONFIRMACOES, RESUMOS_CURTOS, TEXTO_COMPLETO, TITULO
 from app.core.cofre import descricao_armazenamento
-from app.core.esquema import esquema_para_web
+from app.core.esquema import aplicar_opcoes, esquema_para_web, opcoes_para_web
 from app.core.textos import ROTULOS_EVENTOS_NOTIFICACAO, textos_ajuda
 from app.notifications import windows as windows_notif
 from app.core.factory import construir_motor
@@ -70,10 +70,12 @@ INTERVALO_REPETIR_VAGA_SEG = 60
 # (sugestão 088). Mesmos textos das notificações externas (Telegram/ntfy).
 TEXTOS_EVENTOS = {
     "vaga_detectada": ("sucesso", lambda d: f"Vaga encontrada em {d.get('codigo')}-{d.get('turma')} ({d.get('vagas')} vaga(s))!"),
+    "matricula_incerta": ("erro", lambda d: f"{d.get('codigo')}-{d.get('turma')}: a confirmação foi enviada, mas o SIGAA não respondeu. "
+                          "Confira suas turmas no portal; a busca continua."),
     "matricula_sucesso": ("sucesso", lambda d: (
         f"[TESTE] Matrícula simulada com sucesso em {d.get('codigo')}-{d.get('turma')} (DRY RUN — nada foi confirmado)."
         if d.get("dry_run") else f"Matrícula CONFIRMADA em {d.get('codigo')}-{d.get('turma')}!")),
-    "matricula_bloqueada": ("aviso", lambda d: f"{d.get('codigo')}-{d.get('turma')} bloqueada pelo SIGAA (pré-requisito/choque) — deixou de ser monitorada."),
+    "matricula_bloqueada": ("aviso", lambda d: f"{d.get('codigo')}-{d.get('turma')} bloqueada pelo SIGAA. {d.get('explicacao') or 'Pré-requisito ou choque de horário.'} Saiu da busca."),
     "matricula_falha": ("aviso", lambda d: f"Tentativa de matrícula em {d.get('codigo')}-{d.get('turma')} falhou — o programa vai tentar de novo."),
     "erro_critico": ("erro", lambda d: f"Erro crítico no worker W{d.get('worker')}: {d.get('erro')}"),
     # Fase 4
@@ -94,6 +96,8 @@ TEXTOS_EVENTOS = {
 
 
 def _texto_verificacao(d: Dict[str, Any]) -> str:
+    if d.get("login") == "captcha":
+        return "Verificação prévia: o SIGAA pediu um CAPTCHA no login — a execução não começou. Entre uma vez pelo navegador."
     if d.get("login") == "recusado":
         return "Verificação prévia: o SIGAA recusou o login — a execução não começou. Confira matrícula e senha."
     problemas = [r for r in d.get("resultados", []) if r.get("resultado") != "ok"]
@@ -215,6 +219,7 @@ class EstadoWeb(EstadoV7Mixin):
                 "janela": {**PADROES_SETTINGS["janela"], **(self.settings.get("janela") or {})},
                 "agendamento_relogio_sigaa": bool(self.settings.get("agendamento_relogio_sigaa")),
                 "verificacao_previa": bool(self.settings.get("verificacao_previa", True)),
+                "opcoes": opcoes_para_web(self.settings),
                 "grupos": sorted({d.grupo for d in self.disciplinas if d.grupo}),
                 "eventos": self.eventos_recentes(),
                 "abrir_dashboard_ao_iniciar": self.settings.get("abrir_dashboard_ao_iniciar", True),
@@ -562,7 +567,7 @@ class EstadoWeb(EstadoV7Mixin):
             agendar = str(dados.get("agendar_inicio") or "").strip() or None
             agendar_fim = str(dados.get("agendar_fim") or "").strip() or None
 
-            novos = dict(self.settings)
+            novos = dict(self._com_opcoes(self.settings, dados))
             novos.update({"modo": modo, "dry_run": dry_run, "agendar_inicio": agendar, "agendar_fim": agendar_fim})
             if "janela" in dados and isinstance(dados["janela"], dict):
                 j = dados["janela"]
@@ -665,7 +670,8 @@ class EstadoWeb(EstadoV7Mixin):
             "requisicoes": tel["requisicoes"], "vagas_vistas": tel["vagas_vistas"], "ultima_vaga": tel["ultima_vaga"],
             "sparks": sparklines(tel["pontos"]), "resumo": getattr(motor, "resumo", None), "agora": agora,
             "tentativas": snap.get("tentativas", []), "alertas": snap.get("alertas", {"ativos": [], "historico": []}),
-            "reinicios_workers": snap.get("reinicios_workers", 0),
+            "reinicios_workers": snap.get("reinicios_workers", 0), "ritmo": snap.get("ritmo"),
+            "limite_matriculas": snap.get("limite_matriculas", 0), "garantidas": snap.get("garantidas", 0),
         }
         if com_series:
             painel["series"] = series_grafico(tel["pontos"], janela_seg)
@@ -825,6 +831,17 @@ class EstadoWeb(EstadoV7Mixin):
 
     # ── Notificações ──────────────────────────────────────────────────────
 
+    @staticmethod
+    def _com_opcoes(settings: Dict[str, Any], dados: Dict[str, Any]) -> Dict[str, Any]:
+        """Aplica as opções descritas em app/core/esquema.py; nada é gravado se alguma for inválida."""
+        opcoes = dados.get("opcoes")
+        if not isinstance(opcoes, dict):
+            return settings
+        novos, problemas = aplicar_opcoes(settings, opcoes)
+        if problemas:
+            raise ErroApi(400, "Corrija antes de salvar:", problemas=problemas)
+        return novos
+
     def notificacoes(self) -> Dict[str, Any]:
         cfg = self.settings["notificacoes"]
         n = self.sessao.notificacao
@@ -840,7 +857,7 @@ class EstadoWeb(EstadoV7Mixin):
             "resumo_intervalo_horas": cfg.get("resumo_intervalo_horas", 6),
             "telegram_token": n.telegram_token, "telegram_chat_id": n.telegram_chat_id,
             "ntfy_topic": n.ntfy_topic, "ntfy_servidor": n.ntfy_servidor,
-            "lembrar": existe_segredos_notificacao_salvos(),
+            "lembrar": existe_segredos_notificacao_salvos(), "opcoes": opcoes_para_web(self.settings),
         }
 
     def salvar_notificacoes(self, dados: Dict[str, Any]) -> Dict[str, Any]:
@@ -869,6 +886,7 @@ class EstadoWeb(EstadoV7Mixin):
             if problemas:
                 raise ErroApi(400, "Revise a configuração de e-mail:", problemas=problemas)
         with self.lock:
+            self.settings = self._com_opcoes(self.settings, dados)
             cfg = self.settings["notificacoes"]
             cfg["telegram_ativo"] = _bool(dados.get("telegram_ativo"))
             cfg["ntfy_ativo"] = _bool(dados.get("ntfy_ativo"))
@@ -915,7 +933,7 @@ class EstadoWeb(EstadoV7Mixin):
         if not _bool(dados.get("lembrar")):
             apagar_segredos_notificacao()
             return {"ok": True, "mensagem": "Segredos de notificação salvos anteriormente foram apagados do disco."}
-        return {"ok": True, "mensagem": "Clique em \"Salvar configuração de notificações\" para gravar os segredos em disco."}
+        return {"ok": True, "mensagem": "Clique em \"Salvar\" para gravar os segredos em disco."}
 
     @staticmethod
     def testar_notificacoes(dados: Dict[str, Any]) -> Dict[str, Any]:
@@ -1004,7 +1022,7 @@ class EstadoWeb(EstadoV7Mixin):
             "protecao": {**PADROES_SETTINGS["protecao"], **s.get("protecao", {})},
             "alertas": {**PADROES_SETTINGS["alertas"], **s.get("alertas", {})},
             "web": {**PADROES_SETTINGS["web"], **s.get("web", {})}, "espaco": resumo_espaco_em_disco(),
-            "secoes_restauraveis": SECOES_RESTAURAVEIS, "esquema": esquema_para_web(),
+            "secoes_restauraveis": SECOES_RESTAURAVEIS, "esquema": esquema_para_web(), "opcoes": opcoes_para_web(s),
             "presets_carga": PRESETS_CARGA, "carga": self._carga_estimada(),
             # Parâmetros da estimativa, para a página recalcular ao vivo com a MESMA conta do servidor.
             "carga_parametros": {"latencia_seg": LATENCIA_REFERENCIA_SEG, "limite_baixa": LIMITE_CARGA_BAIXA,
@@ -1015,7 +1033,7 @@ class EstadoWeb(EstadoV7Mixin):
 
     def salvar_avancado(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         with self.lock:
-            novos = dict(self.settings)
+            novos = dict(self._com_opcoes(self.settings, dados))
             novos["num_workers"] = _int(dados.get("num_workers"), "Quantidade de workers", -10**9, 10**9)
             novos["intervalo_busca"] = round(_float(dados.get("intervalo_busca"), "Intervalo entre buscas"), 2)
             novos["timeout_req"] = _int(dados.get("timeout_req"), "Timeout de requisição", -10**9, 10**9)
@@ -1030,6 +1048,7 @@ class EstadoWeb(EstadoV7Mixin):
                                    "arquivos_mantidos": _int(audit.get("arquivos_mantidos"), "Arquivos JSON mantidos", 0, 50)}
             prot = dados.get("protecao") or {}
             novos["protecao"] = {
+                **novos.get("protecao", {}),
                 "limite_req_por_seg": round(_float(prot.get("limite_req_por_seg", 20), "Limite de buscas por segundo"), 1),
                 "logins_simultaneos": _int(prot.get("logins_simultaneos", 3), "Logins simultâneos", -10**6, 10**6),
                 "disjuntor": _bool(prot.get("disjuntor", True)),

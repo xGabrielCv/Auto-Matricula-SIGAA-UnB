@@ -18,59 +18,16 @@ teclas: o comportamento volta ao anterior (linhas de log, Ctrl+C para parar).
 from __future__ import annotations
 
 import logging
-import os
-import sys
 import time
 from typing import Callable, List, Optional
 
 from app.core.runner import ExecutorMotor
 from app.dashboard.log_humano import CATEGORIAS, traduzir
+from app.terminal.teclado import LeitorTeclas
 from app.dashboard.metrics import ColetorMetricas, LogTailer, ler_ultimos_registros
 from app.utils.paths import caminho as caminho_projeto
 
 ARQUIVO_LOG = ("data", "sigaa_sniper_audit.json")
-
-
-# ── Teclado sem bloquear ─────────────────────────────────────────────────
-
-class LeitorTeclas:
-    """Lê uma tecla por vez sem esperar ENTER. No Windows usa msvcrt (mesma
-    técnica do encerramento da Interface Web); em outros sistemas, termios."""
-
-    def __init__(self):
-        self.disponivel = bool(sys.stdin) and hasattr(sys.stdin, "isatty") and sys.stdin.isatty()
-        self._termios_original = None
-
-    def __enter__(self):
-        if self.disponivel and os.name != "nt":
-            try:
-                import termios
-                import tty
-                self._termios_original = termios.tcgetattr(sys.stdin)
-                tty.setcbreak(sys.stdin.fileno())
-            except Exception:
-                self.disponivel = False
-        return self
-
-    def __exit__(self, *_):
-        if self._termios_original is not None:
-            import termios
-            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, self._termios_original)
-
-    def ler(self) -> Optional[str]:
-        if not self.disponivel:
-            return None
-        try:
-            if os.name == "nt":
-                import msvcrt
-                if msvcrt.kbhit():
-                    return msvcrt.getwch().lower()
-                return None
-            import select
-            prontos, _, _ = select.select([sys.stdin], [], [], 0)
-            return sys.stdin.read(1).lower() if prontos else None
-        except Exception:
-            return None
 
 
 def _handler_console(logger: logging.Logger) -> Optional[logging.Handler]:

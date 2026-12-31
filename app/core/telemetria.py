@@ -56,6 +56,7 @@ ESTADOS_ALVO = {
     "simulada": "Matrícula simulada (DRY RUN)",
     "bloqueada": "Bloqueada pelo SIGAA",
     "falha": "Tentativa falhou (tentando de novo)",
+    "incerta": "Sem resposta na confirmação: confira no SIGAA",
     "departamento_indisponivel": "Departamento indisponível",
     "dispensada": "Dispensada (outra turma do grupo foi garantida)",
     "removida": "Removida durante a execução",

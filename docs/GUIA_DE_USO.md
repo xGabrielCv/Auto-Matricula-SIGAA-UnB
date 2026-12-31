@@ -12,7 +12,7 @@
 
 ## Primeira execução
 
-Ao abrir, você verá um menu numerado:
+Ao abrir, o programa faz uma contagem de 5 segundos e **abre a Interface Web sozinho**. ENTER abre na hora; qualquer outra tecla mostra o menu:
 
 ```
 [0] 🌐 Interface Web  ★ RECOMENDADO — abre no navegador
@@ -21,10 +21,14 @@ Ao abrir, você verá um menu numerado:
 [3] Somente monitoramento
 [4] Configurações
 [5] Diagnóstico
+[7] 🎓 Demonstração (SIGAA simulado, sem login)
+[8] 🧭 Catálogo, Planejamento, Minha Matrícula e Benchmarks
 [6] Sair
 ```
 
-Recomendado: escolha **[0] 🌐 Interface Web** — é o jeito mais fácil de configurar e acompanhar tudo. A interface gráfica ([1]) e o modo terminal ([2] a [5]) continuam disponíveis e funcionam como antes.
+Recomendado: a **Interface Web** — é o jeito mais fácil de configurar e acompanhar tudo. A interface gráfica ([1]) e o modo terminal ([2] a [5]) têm as mesmas opções.
+
+**Escolher o que abre:** em **Config. Avançadas → Ao abrir o programa** (terminal: Configurações → [14]), escolha Interface Web, interface gráfica ou menu, e de quantos segundos é a contagem.
 
 ### Configuração inicial guiada
 
@@ -34,7 +38,7 @@ Depois de concluído, o assistente não reaparece. Para refazê-lo: **Config. Av
 
 ## Interface Web (recomendada)
 
-Ao escolher **[0]**, o programa abre um pequeno servidor **só neste computador** e abre o navegador automaticamente. No terminal aparece o endereço, por exemplo:
+Ao abrir a Interface Web, o programa abre um pequeno servidor **só neste computador** e abre o navegador automaticamente. No terminal aparece o endereço, por exemplo:
 
 ```
 Endereço:  http://127.0.0.1:8765
@@ -43,13 +47,14 @@ http://127.0.0.1:8765/?chave=Abc123...
 
 - Use o **link completo** (com `?chave=`): ele contém uma chave de acesso nova a cada execução. Sem ela a página não abre — isso impede que outros programas ou sites acessem o SIGAA Sniper.
 - Se o navegador não abrir sozinho, copie o link do terminal e cole no navegador.
-- Por padrão a interface abre numa **janela própria** do Edge/Chrome, sem barra de endereço (parece um programa, não mais uma aba). Se preferir uma aba comum, desmarque "Abrir em janela própria" em **Config. Avançadas → Interface Web**. Sem Edge/Chrome instalado, usa o navegador padrão.
+- Por padrão a interface abre numa **janela própria** do Edge/Chrome, sem barra de endereço (parece um programa, não mais uma aba). Se preferir uma aba comum, desmarque "Abrir em janela própria" em **Config. Avançadas → Interface Web e endereços**. Sem Edge/Chrome instalado, usa o navegador padrão.
 - **Atalhos:** `Ctrl + K` abre a **paleta de ações** — digite o que quer fazer ("iniciar", "logs", "adicionar disciplina") e tecle Enter. `G` e depois uma letra vai direto para uma tela (`G D` Dashboard, `G L` Logs, `G M` Disciplinas, `G C` Credenciais…). `?` mostra todos os atalhos.
 - **Central de notificações (🔔):** guarda os avisos desta sessão, inclusive os que já sumiram da tela. Vagas encontradas e o fim de uma execução aparecem como aviso em **qualquer** tela, não só no Dashboard.
 - Se a conexão com o programa falhar por um instante (computador sob carga, por exemplo), a página mostra "Reconectando…" e tenta de novo sozinha por alguns segundos antes de considerar a interface encerrada. A execução, se houver, continua no programa.
 - O **aviso legal** aparece de novo no navegador e é preciso marcar as 5 confirmações, exatamente como na interface gráfica.
 - Todas as funções da interface gráfica existem na Web: execução, dashboard ao vivo, logs, credenciais, disciplinas, notificações, configurações avançadas, diagnóstico, experimental, ajuda e atalho.
-- Para encerrar: botão **⏻ Encerrar** na página, ou **ENTER** no terminal. O programa volta ao menu e apaga as credenciais da memória.
+- Para encerrar: botão **⏻ Encerrar** na página, ou **ENTER** no terminal. As credenciais são apagadas da memória.
+- **Encontrar uma opção:** as Configurações Avançadas são divididas em abas (Essencial, Proteção e alertas, Histórico e logs, Interface Web e endereços, Perfis e backup). A caixa de busca no topo procura em todas.
 - Porta ocupada? O programa tenta automaticamente as 10 portas seguintes. Para fixar outra porta, altere em **Config. Avançadas → Interface Web** (vale na próxima abertura).
 - Funciona sem internet (a página não usa nada externo) — a internet só é necessária para falar com o SIGAA e com Telegram/ntfy.
 
@@ -112,9 +117,17 @@ O robô monitora as disciplinas cadastradas e, assim que encontrar vaga, tenta s
 - **Término automático:** informe data e hora (`DD/MM/AAAA HH:MM:SS`) para a execução parar sozinha.
 - **Janela diária:** faça o programa rodar só em certos horários e dias da semana (ex: das 08:00 às 18:00, de segunda a sexta). Fora da janela as buscas pausam e voltam sozinhas no próximo horário; a janela pode atravessar a meia-noite (ex: 22:00 às 02:00).
 - **Relógio do SIGAA:** ao agendar o início, o programa mede a diferença entre o relógio deste computador e o do SIGAA e corrige o horário — útil quando a matrícula abre num minuto exato.
+- **Limite de matrículas:** *Parar depois de quantas matrículas*. Com 1, a execução termina assim que a primeira turma for garantida; 0 continua até acabar a lista.
+- **Computador acordado:** durante a execução o Windows não suspende sozinho (a tela pode apagar). Dá para desligar.
 - **Verificação prévia (recomendada):** antes de começar, o programa faz um login de teste e confere se cada disciplina existe na lista do departamento. Se o login for recusado, a execução não começa (evita bloquear a conta); disciplinas não encontradas são avisadas.
 
-Na Web e na interface gráfica essas opções ficam na tela **Execução**; no terminal, em **Configurações → [8]**.
+Na Web e na interface gráfica essas opções ficam na tela **Execução**, em **Mais opções**; no terminal, em **Configurações → [8]** e **[14]**.
+
+**Matrícula real:** com o DRY RUN desligado, os três modos pedem uma confirmação extra antes de começar (no terminal, digite `SIM`).
+
+**Confirmação sem resposta:** se o SIGAA não responder depois que a matrícula foi enviada, o programa confere suas turmas no portal antes de tentar de novo e avisa para você conferir também.
+
+**Ritmo automático:** quando as respostas do SIGAA demoram mais que o normal, o intervalo entre as buscas cresce sozinho (até 4 vezes) e volta aos poucos. O Dashboard mostra quando isso acontece.
 
 **Proteção automática:** se o SIGAA começar a responder com sobrecarga (erros 429/503) ou ficar instável, o programa **reduz o ritmo e pausa as buscas por alguns segundos** antes de tentar de novo, em vez de insistir. O limite de requisições por segundo, de logins simultâneos e essa pausa automática podem ser ajustados em Configurações Avançadas → Proteção de carga (Web e interface gráfica). A execução também para sozinha, com uma mensagem clara, quando o SIGAA avisa que os dados pessoais estão incorretos ou que o período de matrícula terminou.
 
@@ -177,7 +190,15 @@ O programa funciona perfeitamente sem nenhuma notificação configurada. Se quis
 - **ntfy:** avisa por um app/site gratuito de notificações push.
 - **Alarme sonoro:** toca um som no computador quando encontra vaga.
 
-Além de vagas e matrículas, você pode receber **alertas de problema**, o aviso de **worker recriado**, um **resumo periódico** ("está tudo bem?": buscas, vagas, erros e alertas das últimas horas — o intervalo é ajustável, padrão 6 horas) e um **resumo ao encerrar**. Marque só o que quiser em "Quais eventos notificar".
+Além de vagas e matrículas, você pode receber **alertas de problema**, o aviso de **worker recriado**, um **resumo periódico** ("está tudo bem?": buscas, vagas, erros e alertas das últimas horas — o intervalo é ajustável, padrão 6 horas) e um **resumo ao encerrar**. Marque só o que quiser em "Quais eventos notificar" (os menos usados ficam em "Mais eventos").
+
+**Quando avisar:**
+
+- **Vaga que continua aberta:** o aviso sai quando a vaga abre ou aumenta e se repete no intervalo que você escolher (5 minutos por padrão; 0 não repete).
+- **Horário silencioso:** entre os horários escolhidos só passam os avisos de matrícula e de parada da execução.
+- **Link do SIGAA:** incluído nos avisos de vaga, para abrir direto do celular.
+
+**Comandos no Telegram (opcional):** com "Aceitar comandos do meu chat" ligado, o bot responde durante a execução a `/status`, `/vagas`, `/pausar`, `/retomar` e `/parar`. Só o chat ID configurado é obedecido, mensagens enviadas antes da execução são ignoradas, e nenhum comando inicia matrícula ou muda o DRY RUN.
 
 Também há três canais que não dependem de aplicativos de terceiros:
 
@@ -191,9 +212,9 @@ Por padrão, os segredos de notificação (token do Telegram, tópico do ntfy, U
 
 ## Configurações Avançadas
 
-Fica separada da tela principal de propósito. Lá você ajusta: quantidade de workers, intervalo entre buscas, timeout de requisição, e os limites de tamanho/retenção de logs e do arquivo JSON de auditoria.
+Os valores padrão já funcionam: mude só o que precisar. A aba **Essencial** tem a velocidade das buscas e o que abrir ao iniciar; workers, intervalo e timeout ficam em **Ajuste fino**. As outras abas cuidam de proteção, histórico, logs, endereços, perfis e backup.
 
-**Perfil de carga:** em vez de adivinhar workers e intervalo, escolha um perfil pronto — **Leve** (4 workers, 1,5 s), **Moderado** (8 workers, 0,8 s) ou **Intenso** (20 workers, 0,3 s, o padrão original). O programa mostra a **carga estimada** em requisições por segundo e avisa quando ela é alta. Cargas altas pesam no SIGAA e aumentam o risco de bloqueio; para só acompanhar vagas, o perfil Leve costuma bastar. A estimativa também aparece na lista "Pronto para iniciar?" da Execução e na barra de status da interface gráfica.
+**Perfil de carga:** em vez de adivinhar workers e intervalo, escolha um perfil pronto — **Leve** (4 workers, 1,5 s), **Moderado** (8 workers, 0,8 s, o padrão) ou **Intenso** (20 workers, 0,3 s, o padrão até a 7.1). O programa mostra a **carga estimada** em requisições por segundo e avisa quando ela é alta. Cargas altas pesam no SIGAA e aumentam o risco de bloqueio; para só acompanhar vagas, o perfil Leve costuma bastar. A estimativa também aparece na lista "Pronto para iniciar?" da Execução e na barra de status da interface gráfica.
 
 Quando o login ou a preparação de um departamento falham várias vezes seguidas (SIGAA fora do ar, fora do período de matrícula), o programa **espera cada vez mais entre as tentativas** (até 30 s) em vez de repetir sem parar. Se o SIGAA **recusar o login** (senha errada), ele não insiste — repetir poderia bloquear sua conta — e a execução é encerrada com uma mensagem clara.
 
@@ -223,7 +244,7 @@ No terminal, **Diagnóstico → Ver eventos recentes** mostra os últimos evento
 
 ## Modo terminal (e interface gráfica)
 
-Todas as funções também estão disponíveis sem abrir a interface gráfica, navegando só por números — sem precisar digitar comandos. Em **Configurações** o terminal também edita disciplinas, guarda os tokens de notificação (opcional), exporta/importa a configuração (**[11]**), restaura os padrões (**[12]**) e ajusta a Interface Web e os arquivos de log (**[13]**).
+Todas as funções também estão disponíveis só com o teclado: **↑ ↓** e **ENTER** escolhem, o **número** da opção vai direto e **ESC** volta. Em **Configurações**, o essencial aparece primeiro e o resto fica em **[M] Mais opções**; os números antigos continuam valendo. Em **Configurações** o terminal também edita disciplinas, guarda os tokens de notificação (opcional), exporta/importa a configuração (**[11]**), restaura os padrões (**[12]**) e ajusta a Interface Web e os arquivos de log (**[13]**).
 
 Durante uma execução pelo terminal ([2] ou [3]), a tela mostra um **painel ao vivo** (tráfego, workers, vagas e erros) em vez de linhas de log rolando. Teclas:
 
@@ -263,6 +284,15 @@ Crie múltiplos planos de matrícula (`Plano A`, `Plano B`...), marque disciplin
 
 ### ⚡ Desempenho em Tempo Real e Central de Benchmarks
 Acompanhe CPU, RAM, crescimento de memória, threads, workers, disco e tamanho de bancos/logs do SIGAA Sniper separadamente do restante do computador, e execute baterias controladas de benchmarks **100% contra SIGAA simulado local** com comparação contra a baseline v6.2.0 e exportação CSV/JSON.
+
+## Novidades da Versão 8.0.0
+
+- **Abre sozinho** na interface que você preferir, com contagem para cair no menu.
+- **Telas mais limpas:** o essencial à vista, o resto em abas ou em "Mais opções", e busca nas Configurações Avançadas.
+- **Mesmas opções nos três modos**, e terminal navegável por setas.
+- **Avisos melhores:** sem repetição, horário silencioso, link do SIGAA e comandos no Telegram.
+- **Execução mais inteligente:** limite de matrículas, ritmo automático, uma consulta por disciplina, computador acordado e conferência quando a confirmação fica sem resposta.
+- **Aulas no calendário:** em **Minha Matrícula → Levar para o calendário**, gere um `.ics` com as aulas da semana, do início ao fim do semestre, para o Google Agenda, o Outlook ou o celular.
 
 ## Segurança
 

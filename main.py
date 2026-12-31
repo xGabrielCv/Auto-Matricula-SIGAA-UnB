@@ -2,9 +2,9 @@
 """
 Ponto de entrada único do SIGAA Sniper.
 
-Sem GUI/terminal escolhidos por linha de comando (seção 23 do pedido: nada
-de `python main.py --worker 20`). Rodar `python main.py` (ou o .exe
-empacotado) sempre cai no menu numerado; a opção [1] abre a GUI.
+Rodar `python main.py` (ou o .exe) abre a Interface Web depois de uma contagem
+curta; qualquer tecla nesse tempo leva ao menu do terminal, de onde saem os
+três modos. O que abrir e a duração da contagem ficam em Configurações.
 """
 from __future__ import annotations
 
@@ -57,8 +57,11 @@ def main():
         sys.exit(1)
 
     from app.core.credentials import encerrar_sessao
-    from app.terminal.menu import menu_principal
+    from app.terminal.menu import abrir_conforme_preferencia, menu_principal
     try:
+        if abrir_conforme_preferencia():
+            encerrar_sessao()
+            return
         menu_principal()
     except (EOFError, KeyboardInterrupt):
         # stdin fechado (Ctrl+D/Z) ou interrupção manual — encerra graciosamente

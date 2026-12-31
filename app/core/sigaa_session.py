@@ -20,7 +20,8 @@ from __future__ import annotations
 import functools
 import re
 import ssl
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, NamedTuple, Optional, Tuple
+from urllib.parse import urljoin
 
 import httpx
 from bs4 import BeautifulSoup
@@ -120,6 +121,90 @@ def sessao_expirada(resp: httpx.Response) -> bool:
     if "sessão expirada" in txt or "sessao expirada" in txt:
         return True
     return False
+
+
+# ── Login no CAS (um só caminho para o motor e para as leituras autenticadas) ──
+
+STATUS_INDISPONIVEL = {429, 500, 502, 503, 504}
+MAX_AVISOS_LOGIN = 5
+RE_MANUTENCAO = re.compile(r"em manuten[cç][aã]o|sistema (?:temporariamente )?indispon[ií]vel|"
+                           r"servi[cç]o indispon[ií]vel|service unavailable", re.I)
+RE_CAPTCHA = re.compile(r"g-recaptcha|h-captcha|cf-turnstile|(?:name|id)=[\"'][^\"']*captcha", re.I)
+RE_ACAO_MATRICULA_EXTRA = re.compile(r"'([^'\\]*matriculaExtraordinaria\.iniciar[^'\\]*)'")
+ACAO_MATRICULA_EXTRA_PADRAO = "menu_form_menu_discente_discente_menu:A]#{ matriculaExtraordinaria.iniciar}"
+
+
+class ResultadoLogin(NamedTuple):
+    """`motivo`: "ok"; "rede" (sem resposta útil: vale tentar de novo); "recusado"
+    (o SIGAA respondeu e não deixou entrar: insistir arrisca bloquear a conta);
+    "captcha" (o SIGAA pediu verificação humana: só a pessoa resolve, no navegador)."""
+    motivo: str
+    detalhe: str = ""
+    html_portal: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return self.motivo == "ok"
+
+
+def acao_menu_matricula_extra(html_portal: str) -> str:
+    """`jscook_action` do menu Matrícula Extraordinária lido do próprio portal: o prefixo
+    muda quando o SIGAA reorganiza o menu. Sem ele na página, vale o valor conhecido."""
+    m = RE_ACAO_MATRICULA_EXTRA.search(html_portal or "")
+    return m.group(1) if m else ACAO_MATRICULA_EXTRA_PADRAO
+
+
+async def passar_avisos(client: httpx.AsyncClient, resp: httpx.Response, url_base: str) -> httpx.Response:
+    """Depois do login o SIGAA pode mostrar um ou mais avisos com o botão "Continuar".
+    Passa por eles sem marcar "não mostrar mais" (essa escolha é da pessoa)."""
+    for _ in range(MAX_AVISOS_LOGIN):
+        minusculo = resp.text.lower()
+        if "form_menu_discente" in minusculo or "continuar" not in minusculo or "aviso" not in minusculo:
+            break
+        form = BeautifulSoup(resp.text, "html.parser").find("form")
+        if form is None:
+            break
+        botoes = [i for i in form.find_all("input") if i.get("name") and (i.get("type") or "").lower() in ("submit", "image")]
+        escolhido = next((b for b in botoes if "continuar" in str(b.get("value", "")).lower()), None)
+        dados = {i.get("name"): i.get("value", "") for i in form.find_all("input")
+                 if i.get("name") and (i.get("type") or "").lower() not in ("submit", "image", "checkbox", "radio", "button")}
+        for b in ([escolhido] if escolhido is not None else botoes):
+            dados[b["name"]] = b.get("value", "")
+        resp = await client.post(urljoin(url_base + "/", form.get("action") or str(resp.url)), data=dados)
+    return resp
+
+
+async def autenticar(client: httpx.AsyncClient, urls: Dict[str, str], credenciais: CredenciaisSigaa) -> ResultadoLogin:
+    """Entra pelo CAS e confere o Portal do Discente. Falhas de transporte sobem como
+    `httpx.HTTPError`; quem chama decide se espera e tenta de novo."""
+    resp = await client.get(urls["cas_login"])
+    if resp.status_code in STATUS_INDISPONIVEL:
+        return ResultadoLogin("rede", f"autenticação respondeu HTTP {resp.status_code}")
+    soup = BeautifulSoup(resp.text, "html.parser")
+    tokens = {}
+    for nome in ("lt", "execution", "_eventId"):
+        campo = soup.find("input", attrs={"name": nome})
+        if campo:
+            tokens[nome] = campo.get("value", "")
+    resp_login = await client.post(
+        urls["cas_login"],
+        data={"username": credenciais.usuario, "password": credenciais.senha, "submit": "Submit", **tokens},
+        headers={"Referer": str(resp.url)},
+    )
+    if resp_login.status_code in STATUS_INDISPONIVEL:
+        return ResultadoLogin("rede", f"autenticação respondeu HTTP {resp_login.status_code}")
+    await passar_avisos(client, resp_login, urls["sigaa_base"])
+
+    portal = await client.get(urls["portal_discente"])
+    if "form_menu_discente" in portal.text or "perfil-docente" in portal.text:
+        return ResultadoLogin("ok", html_portal=portal.text)
+    if portal.status_code in STATUS_INDISPONIVEL:
+        return ResultadoLogin("rede", f"portal respondeu HTTP {portal.status_code}")
+    if RE_MANUTENCAO.search(portal.text[:20000]) or RE_MANUTENCAO.search(resp_login.text[:20000]):
+        return ResultadoLogin("rede", "o SIGAA informou manutenção")
+    if RE_CAPTCHA.search(resp_login.text) or RE_CAPTCHA.search(portal.text):
+        return ResultadoLogin("captcha", "o SIGAA pediu uma verificação humana (CAPTCHA)")
+    return ResultadoLogin("recusado", "login recusado pelo SIGAA")
 
 
 class SessaoPublicaSigaa:
@@ -288,44 +373,20 @@ class SessaoAutenticadaSigaa:
         if not self.credenciais.usuario or not self.credenciais.senha:
             return False, "Credenciais incompletas (informe matrícula e senha)."
         cli = self._garantir_cliente()
+        self.autenticada = False
         try:
-            resp = await cli.get(self.urls["cas_login"])
-            soup = BeautifulSoup(resp.text, "html.parser")
-            tokens = {
-                nome: soup.find("input", attrs={"name": nome}).get("value", "")
-                for nome in ("lt", "execution", "_eventId")
-                if soup.find("input", attrs={"name": nome})
-            }
-            resp_login = await cli.post(
-                self.urls["cas_login"],
-                data={
-                    "username": self.credenciais.usuario,
-                    "password": self.credenciais.senha,
-                    "submit": "Submit",
-                    **tokens,
-                },
-                headers={"Referer": str(resp.url)},
-            )
-            if "continuar" in resp_login.text.lower() and "aviso" in resp_login.text.lower():
-                soup_a = BeautifulSoup(resp_login.text, "html.parser")
-                form_a = soup_a.find("form")
-                if form_a:
-                    action = form_a.get("action", "")
-                    if not action.startswith("http"):
-                        action = self.urls["sigaa_base"] + action
-                    inputs = {i.get("name"): i.get("value", "") for i in form_a.find_all("input") if i.get("name")}
-                    await cli.post(action, data=inputs)
-
-            resp_p = await cli.get(self.urls["portal_discente"])
-            if "form_menu_discente" in resp_p.text or "perfil-docente" in resp_p.text:
-                self.autenticada = True
-                self.ultimo_portal_html = resp_p.text
-                return True, "ok"
-            self.autenticada = False
-            return False, "Login recusado pelo SIGAA. Confira matrícula e senha."
+            r = await autenticar(cli, self.urls, self.credenciais)
         except httpx.HTTPError as e:
-            self.autenticada = False
             return False, f"Falha de comunicação com o SIGAA ({type(e).__name__})."
+        if r.ok:
+            self.autenticada = True
+            self.ultimo_portal_html = r.html_portal
+            return True, "ok"
+        if r.motivo == "captcha":
+            return False, "O SIGAA pediu uma verificação humana (CAPTCHA). Entre uma vez pelo navegador e tente de novo."
+        if r.motivo == "rede":
+            return False, f"SIGAA indisponível no momento ({r.detalhe}). Tente de novo em alguns minutos."
+        return False, "Login recusado pelo SIGAA. Confira matrícula e senha."
 
     async def abrir_portal(self) -> str:
         cli = self._garantir_cliente()

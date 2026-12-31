@@ -56,6 +56,10 @@ _EVENTOS_TEXTO_PRONTO = {
     "alerta_limiar": ("Alerta", "AVISO"),
     "worker_reiniciado": ("Worker travado recriado", "AVISO"),
     "resposta_erro_sigaa": ("O SIGAA respondeu com erro", "MATRICULA"),
+    "matricula_incerta": ("Confirmação sem resposta: confira no SIGAA", "AVISO"),
+    "matricula_conferida": ("Matrícula conferida", "SUCESSO"),
+    "confirmacao_nao_enviada": ("A confirmação não chegou a sair", "MATRICULA"),
+    "limite_matriculas": ("Limite de matrículas atingido", "SISTEMA"),
     "confirmacao_nao_detectada": ("Tela de confirmação não veio", "MATRICULA"),
 }
 
@@ -143,8 +147,8 @@ def _interpretar(msg: str, worker: str, registro: Optional[dict] = None) -> tupl
         alvo = alvo_de(r"em ([A-Z0-9-]+)")
         return (f"[TESTE] Matrícula simulada em {alvo}", "Em modo DRY RUN, todo o processo funcionou até o fim — se fosse a execução real, a matrícula teria sido confirmada agora.", "SISTEMA")
 
-    if eh("matricula_bloqueada", "🛑 REMOVIDO"):
-        alvo = alvo_de(r"REMOVIDO: A UnB bloqueou ([A-Z0-9-]+)")
+    if eh("matricula_bloqueada", "🛑 REMOVID"):
+        alvo = alvo_de(r"bloqueou ([A-Z0-9-]+)")
         return (f"{alvo} bloqueada pelo SIGAA", "O SIGAA recusou a matrícula por um motivo definitivo (pré-requisito não cumprido, choque de horário, ou limite de créditos). O programa parou de tentar essa disciplina específica — as outras continuam sendo monitoradas.", "AVISO")
 
     if eh("matricula_falha", "❌ Falha técnica"):
@@ -162,6 +166,13 @@ def _interpretar(msg: str, worker: str, registro: Optional[dict] = None) -> tupl
 
     if eh("login_ok", "✅ Login concluído"):
         return ("Login realizado com sucesso", f"{worker} entrou no SIGAA normalmente e está pronto para monitorar.", "SISTEMA")
+
+    if evento == "login_erro" and registro.get("motivo") in ("recusado", "captcha", "rede"):
+        return {
+            "recusado": ("Login recusado", "O SIGAA não aceitou a matrícula ou a senha. O programa não insiste, para não bloquear a conta.", "SEGURANCA"),
+            "captcha": ("Verificação humana pedida", "O SIGAA pediu um CAPTCHA. Entre uma vez pelo navegador e inicie de novo.", "SEGURANCA"),
+            "rede": ("Login sem resposta", f"O SIGAA não atendeu o login de {worker} agora. Ação: o programa espera e tenta de novo.", "REDE"),
+        }[registro["motivo"]]
 
     if eh("erro_critico", "💥") or eh("login_erro", "💥"):
         return ("Erro inesperado", f"{worker} encontrou um problema que não era esperado. Ação: o programa está se recuperando automaticamente (reiniciando a conexão) e vai continuar funcionando.", "ERRO")

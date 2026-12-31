@@ -154,6 +154,12 @@ def test_version_info_gerado_bate_com_a_versao_do_programa():
 
 def test_spec_nao_embute_documentos_internos():
     with open(os.path.join(RAIZ, "tools", "SIGAA-Sniper.spec"), encoding="utf-8") as f:
-        spec = f.read()
-    assert "('docs', 'docs')" not in spec
-    assert "GUIA_DE_USO.md" in spec and "SEGURANCA.md" in spec
+        assert "datas=arquivos_de_dados(RAIZ)" in f.read()
+    sys.path.insert(0, os.path.join(RAIZ, "tools"))
+    try:
+        from pacote import arquivos_de_dados
+    finally:
+        sys.path.pop(0)
+    origens = [os.path.relpath(o, RAIZ).replace(os.sep, "/") for o, _ in arquivos_de_dados(RAIZ)]
+    assert origens == ["app/web/static", "docs/GUIA_DE_USO.md", "docs/SEGURANCA.md"]
+    assert all(os.path.exists(os.path.join(RAIZ, o)) for o in origens)

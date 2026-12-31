@@ -168,6 +168,48 @@ def configurar_limitador_global(por_segundo: float) -> LimitadorTaxaGlobal:
     return _limitador_global
 
 
+class RitmoAdaptativo:
+    """Multiplica o intervalo entre buscas quando o SIGAA começa a sofrer e volta ao normal
+    aos poucos. Reage antes do disjuntor, que só abre depois de falhas seguidas.
+
+    A referência é a menor latência recente (média móvel que desce rápido e sobe devagar):
+    o que conta é o SIGAA ficar lento em relação a ele mesmo, não um número fixo."""
+
+    FATOR_MAX = 4.0
+    PISO_LENTO_MS = 800.0
+
+    def __init__(self, ativo: bool = True):
+        self.ativo = bool(ativo)
+        self.fator = 1.0
+        self.referencia_ms: Optional[float] = None
+        self._ultimo_aumento = 0.0
+
+    def _aumentar(self, passo: float) -> None:
+        agora = time.monotonic()
+        if agora - self._ultimo_aumento < 1.0:  # vários workers veem a mesma lentidão: conta uma vez
+            return
+        self._ultimo_aumento = agora
+        self.fator = min(self.FATOR_MAX, self.fator * passo)
+
+    def registrar_latencia(self, ms: float) -> None:
+        if not self.ativo:
+            return
+        ref = self.referencia_ms
+        self.referencia_ms = ms if ref is None else ref + (ms - ref) * (0.3 if ms < ref else 0.01)
+        if ms > self.PISO_LENTO_MS and ms > 2.5 * self.referencia_ms:
+            self._aumentar(1.3)
+        elif self.fator > 1.0:
+            self.fator = max(1.0, self.fator - 0.03)
+
+    def registrar_sobrecarga(self) -> None:
+        if self.ativo:
+            self._aumentar(1.6)
+
+    def snapshot(self) -> dict:
+        return {"ativo": self.ativo, "fator": round(self.fator, 2),
+                "referencia_ms": None if self.referencia_ms is None else round(self.referencia_ms)}
+
+
 class Disjuntor:
     """Fechado (normal) → aberto (ninguém busca) → meio aberto (uma busca de teste)."""
 

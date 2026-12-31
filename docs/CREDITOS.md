@@ -1,4 +1,4 @@
-# Referências, Licenças e Créditos — SIGAA Sniper 7.1.0
+# Referências, Licenças e Créditos — SIGAA Sniper 8.0.0
 
 O **SIGAA Sniper** é desenvolvido de forma independente por **[@xGabrielCv](https://github.com/xGabrielCv)** com foco ético, local e educacional.
 
@@ -10,7 +10,7 @@ O **SIGAA Sniper** é desenvolvido de forma independente por **[@xGabrielCv](htt
 - **VagasUnB-Extraordinaria** — https://github.com/xGabrielCv/VagasUnB-Extraordinaria
 - **Monitorador-Vagas-SIGAA-Unb** — https://github.com/xGabrielCv/Monitorador-Vagas-SIGAA-Unb
 
-## Projetos Públicos Consultados e Analisados (43 referências)
+## Projetos Públicos Consultados e Analisados até a 7.1 (43 referências)
 
 | Projeto | Autor / Organização | Categoria | Fork | Licença |
 |---|---|---|---|---|
@@ -57,3 +57,66 @@ O **SIGAA Sniper** é desenvolvido de forma independente por **[@xGabrielCv](htt
 | [matricula-sigaa-react](https://github.com/Kelvin-de-Oliveira/matricula-sigaa-react) | [@Kelvin-de-Oliveira](https://github.com/Kelvin-de-Oliveira) | Planejamento e referências acadêmicas | Não | NONE |
 | [Matricula-Medicina-turma267](https://github.com/orobsonpurificacao/Matricula-Medicina-turma267) | [@orobsonpurificacao](https://github.com/orobsonpurificacao) | Planejamento e referências acadêmicas | Não | NONE |
 | [MatrículaZy](https://matriculazy.vercel.app/) | Comunidade web | Planejamento e referências acadêmicas | Não | Web app público |
+
+## Projetos incluídos na pesquisa da 8.0 (56 repositórios)
+
+Só ideias e comportamentos foram estudados; nenhum código foi copiado, qualquer que seja a licença.
+
+| Projeto | Autor / Organização | Linguagem | Licença |
+|---|---|---|---|
+| [ConsertandoHorariosSIGAA](https://github.com/luthierycosta/ConsertandoHorariosSIGAA) | [@luthierycosta](https://github.com/luthierycosta) | JavaScript | MIT |
+| [sigaa-horarios-extension](https://github.com/ernestosrf/sigaa-horarios-extension) | [@ernestosrf](https://github.com/ernestosrf) | JavaScript | NONE |
+| [sigaa-calendar](https://github.com/Agso-o/sigaa-calendar) | [@Agso-o](https://github.com/Agso-o) | Go | GPL-3.0 |
+| [sigaa-caiu](https://github.com/trindadetiago/sigaa-caiu) | [@trindadetiago](https://github.com/trindadetiago) | TypeScript | MIT |
+| [sigaa-caiu-unb](https://github.com/m9tzin/sigaa-caiu-unb) | [@m9tzin](https://github.com/m9tzin) | TypeScript | MIT |
+| [sigaapi](https://github.com/gabrielfvale/sigaapi) | [@gabrielfvale](https://github.com/gabrielfvale) | JavaScript | MIT |
+| [QuantoFalta](https://github.com/MatheusMach/QuantoFalta) | [@MatheusMach](https://github.com/MatheusMach) | JavaScript | NONE |
+| [2021.2-Sigaa-Plus](https://github.com/fga-eps-mds/2021.2-Sigaa-Plus) | [@fga-eps-mds](https://github.com/fga-eps-mds) | JavaScript | GPL-3.0 |
+| [2021.2-INDICAA](https://github.com/fga-eps-mds/2021.2-INDICAA) | [@fga-eps-mds](https://github.com/fga-eps-mds) | Python | GPL-3.0 |
+| [SIGAAGrades](https://github.com/acristoffers/SIGAAGrades) | [@acristoffers](https://github.com/acristoffers) | Dart | MIT |
+| [SIGAA-telegram-integration](https://github.com/GeovaneSchmitz/SIGAA-telegram-integration) | [@GeovaneSchmitz](https://github.com/GeovaneSchmitz) | JavaScript | NONE |
+| [sigaa-tasks](https://github.com/andrfranklin/sigaa-tasks) | [@andrfranklin](https://github.com/andrfranklin) | JavaScript | NONE |
+| [unb-sigaa-remix](https://github.com/luisrguerra/unb-sigaa-remix) | [@luisrguerra](https://github.com/luisrguerra) | JavaScript | MIT |
+| [calculadorahorariossigaaunb](https://github.com/luisrguerra/calculadorahorariossigaaunb) | [@luisrguerra](https://github.com/luisrguerra) | Python | BSD-3-Clause |
+| [SIGAA-ME](https://github.com/Laginho/SIGAA-ME) | [@Laginho](https://github.com/Laginho) | TypeScript | MIT |
+| [dados-sigaa-api](https://github.com/alvesmarcos/dados-sigaa-api) | [@alvesmarcos](https://github.com/alvesmarcos) | Ruby | MIT |
+| [sigaa-next-client](https://github.com/dduartee/sigaa-next-client) | [@dduartee](https://github.com/dduartee) | TypeScript | GPL-3.0 |
+| [sigaa-mcp](https://github.com/unir-dacc/sigaa-mcp) | [@unir-dacc](https://github.com/unir-dacc) | Python | MIT |
+| [sigaa-ufpa-mcp](https://github.com/joaosnet/sigaa-ufpa-mcp) | [@joaosnet](https://github.com/joaosnet) | HTML | NONE |
+| [aquaria-sigaa-grade-scrapping](https://github.com/aquario-ufpb/aquaria-sigaa-grade-scrapping) | [@aquario-ufpb](https://github.com/aquario-ufpb) | Python | NONE |
+| [gerador-grade-de-horarios-SIGAA](https://github.com/edurodriguesn/gerador-grade-de-horarios-SIGAA) | [@edurodriguesn](https://github.com/edurodriguesn) | Python | NONE |
+| [sigaa-cli](https://github.com/macielti/sigaa-cli) | [@macielti](https://github.com/macielti) | Python | GPL-3.0 |
+| [sigaa-tasks-bot](https://github.com/oscarkemuel/sigaa-tasks-bot) | [@oscarkemuel](https://github.com/oscarkemuel) | TypeScript | NONE |
+| [sigaa-unb-volta-horario](https://github.com/pablomuro/sigaa-unb-volta-horario) | [@pablomuro](https://github.com/pablomuro) | JavaScript | MIT |
+| [sigaa-subjects-competitions-crawler](https://github.com/JoaoVSouto/sigaa-subjects-competitions-crawler) | [@JoaoVSouto](https://github.com/JoaoVSouto) | JavaScript | NONE |
+| [sus](https://github.com/InsideCI/sus) | [@InsideCI](https://github.com/InsideCI) | Python | MIT |
+| [sigaa-scheduler](https://github.com/RaoniSilvestre/sigaa-scheduler) | [@RaoniSilvestre](https://github.com/RaoniSilvestre) | Rust | NONE |
+| [SIGAA-UnB-Scraper](https://github.com/ciriatico/SIGAA-UnB-Scraper) | [@ciriatico](https://github.com/ciriatico) | Jupyter Notebook | MIT |
+| [ufcg-sigaa-scraper](https://github.com/BuBitt/ufcg-sigaa-scraper) | [@BuBitt](https://github.com/BuBitt) | Python | NONE |
+| [unb-pocket](https://github.com/Cl0udShifter/unb-pocket) | [@Cl0udShifter](https://github.com/Cl0udShifter) | Kotlin | NONE |
+| [bot_sigaa](https://github.com/KelytonSantos/bot_sigaa) | [@KelytonSantos](https://github.com/KelytonSantos) | Python | NONE |
+| [sigaa-monitor](https://github.com/MateusCunha-Dev/sigaa-monitor) | [@MateusCunha-Dev](https://github.com/MateusCunha-Dev) | Python | NONE |
+| [GradeUFBA](https://github.com/MauricioAlpa/GradeUFBA) | [@MauricioAlpa](https://github.com/MauricioAlpa) | HTML | NONE |
+| [SIGAA-Scraper-de-Turmas](https://github.com/SanNull/SIGAA-Scraper-de-Turmas) | [@SanNull](https://github.com/SanNull) | JavaScript | NONE |
+| [sigaa_api_python](https://github.com/alc0hen/sigaa_api_python) | [@alc0hen](https://github.com/alc0hen) | Python | NONE |
+| [SIGAAnsioso](https://github.com/andrewalkermo/SIGAAnsioso) | [@andrewalkermo](https://github.com/andrewalkermo) | Python | MIT |
+| [2023-2-SuaGradeUnB](https://github.com/unb-mds/2023-2-SuaGradeUnB) | [@unb-mds](https://github.com/unb-mds) | Python | MIT |
+| [2026-2-Cerradinho-API](https://github.com/unb-mds/2026-2-Cerradinho-API) | [@unb-mds](https://github.com/unb-mds) | Python | MIT |
+| [2026-2-AgendaUnB](https://github.com/unb-mds/2026-2-AgendaUnB) | [@unb-mds](https://github.com/unb-mds) | Python | MIT |
+| [2026-2-MonitoraUnB](https://github.com/unb-mds/2026-2-MonitoraUnB) | [@unb-mds](https://github.com/unb-mds) | Python | MIT |
+| [sarue-unb](https://github.com/kalebhenrique/sarue-unb) | [@kalebhenrique](https://github.com/kalebhenrique) | TypeScript | Apache-2.0 |
+| [extramatricula](https://github.com/pedroaquinoo/extramatricula) | [@pedroaquinoo](https://github.com/pedroaquinoo) | TypeScript | AGPL-3.0 |
+| [NoFluxo](https://github.com/Crianex-Org/NoFluxo) | [@Crianex-Org](https://github.com/Crianex-Org) | TypeScript | GPL-3.0 |
+| [MWebCrawler](https://github.com/UnB-CIC/MWebCrawler) | [@UnB-CIC](https://github.com/UnB-CIC) | Python | GPL-3.0 |
+| [ScriptMatricula](https://github.com/tulioac/ScriptMatricula) | [@tulioac](https://github.com/tulioac) | Python | NONE |
+| [Ward-matriculas-ufcg](https://github.com/ericbreno/Ward-matriculas-ufcg) | [@ericbreno](https://github.com/ericbreno) | Python | NONE |
+| [turmasunb](https://github.com/MateusLG/turmasunb) | [@MateusLG](https://github.com/MateusLG) | HTML | NONE |
+| [unb-grade](https://github.com/BrunoHenrique00/unb-grade) | [@BrunoHenrique00](https://github.com/BrunoHenrique00) | TypeScript | NONE |
+| [my.edu.sharif.edu-sniper](https://github.com/erfnzdeh/my.edu.sharif.edu-sniper) | [@erfnzdeh](https://github.com/erfnzdeh) | Go | MIT |
+| [ustc_course_registration_bot](https://github.com/liuruofan1130/ustc_course_registration_bot) | [@liuruofan1130](https://github.com/liuruofan1130) | Python | MIT |
+| [usos-bot](https://github.com/ice9js/usos-bot) | [@ice9js](https://github.com/ice9js) | JavaScript | MIT |
+| [KeanSeatsCatcher](https://github.com/Daozhu1007/KeanSeatsCatcher) | [@Daozhu1007](https://github.com/Daozhu1007) | Python | MIT |
+| [bracu-seat-monitor](https://github.com/F3uR0n/bracu-seat-monitor) | [@F3uR0n](https://github.com/F3uR0n) | JavaScript | NONE |
+| [Cuny-Waitlist-Bot](https://github.com/SimronJ/Cuny-Waitlist-Bot) | [@SimronJ](https://github.com/SimronJ) | Java | MIT |
+| [wu-lpis-automation](https://github.com/MoritzRenkin/wu-lpis-automation) | [@MoritzRenkin](https://github.com/MoritzRenkin) | Python | GPL-3.0 |
+| [seatsteal](https://github.com/nicholaspad/seatsteal) | [@nicholaspad](https://github.com/nicholaspad) | Python | NONE |

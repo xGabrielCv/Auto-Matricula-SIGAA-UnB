@@ -1,8 +1,8 @@
-# Arquitetura — SIGAA Sniper 7.1.0
+# Arquitetura — SIGAA Sniper 8.0.0
 
 ## 1. Visão Geral
 
-O **SIGAA Sniper 7.1.0** preserva integralmente sua arquitetura leve, local e independente em Python (**HTTPX assíncrono + asyncio + BeautifulSoup + SQLite + biblioteca padrão**), sem exigir bancos externos, brokers distribuídos ou automação pesada de navegador. Na versão 7.1.0, consolida a máquina de estados transacional atômica (`BEGIN IMMEDIATE`), o isolamento estrito Demo/DRY RUN/Real (`minha_matricula_demo.json`, `conta_hash`), o `LimitadorTaxaGlobal` compartilhado entre módulos, a otimização SQLite (`idx_leituras_cob`) e a paridade completa entre Web, GUI Tkinter e Terminal.
+O **SIGAA Sniper 8.0.0** preserva integralmente sua arquitetura leve, local e independente em Python (**HTTPX assíncrono + asyncio + BeautifulSoup + SQLite + biblioteca padrão**), sem exigir bancos externos, brokers distribuídos ou automação pesada de navegador. Desde a 7.1.0, consolida a máquina de estados transacional atômica (`BEGIN IMMEDIATE`), o isolamento estrito Demo/DRY RUN/Real (`minha_matricula_demo.json`, `conta_hash`), o `LimitadorTaxaGlobal` compartilhado entre módulos, a otimização SQLite (`idx_leituras_cob`) e a paridade completa entre Web, GUI Tkinter e Terminal.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
@@ -40,6 +40,12 @@ sem login   MRV + B&B)    Conflitos)        Transacional) Token Bucket) SIGAA Si
 | **Operações Transacionais** | `operacoes_academicas.py` | Máquina de estados SQLite WAL para troca, retirada e trancamento (experimental), idempotência, limiar de irreversibilidade (`incerta`) e crash recovery sem reenvio automático. |
 | **Desempenho & Telemetria** | `resource_monitor.py`, `benchmarks.py`, `telemetria.py`, `historico.py`, `alertas.py` | Medição real app vs sistema (Win32 ctypes), 12+ benchmarks contra SIGAA simulado, rollup de telemetria >1h e histórico SQLite WAL. |
 | **Segurança & Config** | `config.py`, `credentials.py`, `cofre.py`, `suporte.py`, `auditoria.py`, `validadores.py`, `seguranca_config.py`, `disclaimer.py` | Migração versionada v3→v4, credenciais em memória, DPAPI 64-bit seguro, mascaramento PII, trilha de auditoria JSONL. |
+
+### Opções das três interfaces
+
+`OPCOES`, em `app/core/esquema.py`, descreve cada opção uma única vez (chave, rótulo, tipo, limites, ajuda). A Web (`data-opcoes`), a interface gráfica (`app/gui/opcoes.py`) e o terminal (`menu_opcoes`) desenham essa lista, e todos gravam por `aplicar_opcoes()`. **Opção nova = uma linha em `OPCOES` e um valor padrão em `config.py`.**
+
+O terminal usa `app/terminal/teclado.py`: `novo_menu()`, `opcao()` e `ler_escolha()`. Sem um terminal de verdade (entrada redirecionada), os menus voltam a ser texto e `input()`.
 
 ## 3. Maturidade das Funcionalidades (Transparência)
 

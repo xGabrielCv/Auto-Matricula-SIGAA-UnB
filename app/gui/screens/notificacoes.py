@@ -18,6 +18,7 @@ from app.core.config import (
 )
 from app.core.cofre import descricao_armazenamento
 from app.core.textos import TEXTO_AJUDA_ALARME, TEXTO_AJUDA_NTFY, TEXTO_AJUDA_TELEGRAM
+from app.gui.opcoes import BlocoOpcoes
 from app.gui.responsive import tornar_rolavel
 from app.notifications.alarm import testar_alarme
 from app.notifications.ntfy import testar_ntfy
@@ -45,23 +46,32 @@ class TelaNotificacoes(ttk.Frame):
         ttk.Label(self, text="Notificações (opcional)", font=("Segoe UI", 14, "bold")).pack(anchor="w")
         ttk.Label(self, text="O programa funciona normalmente com tudo desligado aqui.", foreground=cor("#666")).pack(anchor="w", pady=(0, 10))
 
-        # Corrige um problema real de usabilidade: com muitos blocos (Telegram,
-        # ntfy, alarme, eventos, persistência) empilhados, o conteúdo podia
-        # ultrapassar a altura da janela e o botão "Testar todos" ficar
-        # inacessível. Agora tudo — inclusive o botão e o status — fica dentro
-        # de uma área rolável (ver app/gui/responsive.py).
-        canvas_frame = tornar_rolavel(self)
+        # Uma aba por assunto, cada uma rolável; testar e salvar ficam sempre à vista embaixo.
+        rodape = ttk.Frame(self)
+        rodape.pack(side="bottom", fill="x", pady=(10, 0))
+        ttk.Button(rodape, text="💾 Salvar", command=self._salvar_config).pack(side="left")
+        ttk.Button(rodape, text="🔔 Testar canais ligados", command=self._testar_todos).pack(side="left", padx=(8, 0))
+        self.lbl_status = ttk.Label(rodape, text="", wraplength=520, justify="left")
+        self.lbl_status.pack(side="left", padx=(10, 0))
+        abas = ttk.Notebook(self)
+        abas.pack(fill="both", expand=True)
 
-        self._bloco_telegram(canvas_frame)
-        self._bloco_ntfy(canvas_frame)
-        self._bloco_alarme(canvas_frame)
-        self._bloco_novos_canais(canvas_frame)
-        self._bloco_eventos(canvas_frame)
-        self._bloco_persistencia(canvas_frame)
+        def aba(titulo):
+            pagina = ttk.Frame(abas, padding=(10, 6))
+            abas.add(pagina, text=titulo)
+            return tornar_rolavel(pagina)
 
-        ttk.Button(canvas_frame, text="🔔 Testar todos os canais habilitados", command=self._testar_todos).pack(anchor="w", pady=(10, 0))
-        self.lbl_status = ttk.Label(canvas_frame, text="")
-        self.lbl_status.pack(anchor="w", pady=(6, 0))
+        canais, avisos = aba("Por onde avisar"), aba("O que avisar e quando")
+        self._bloco_telegram(canais)
+        self._bloco_ntfy(canais)
+        self._bloco_alarme(canais)
+        self._bloco_novos_canais(canais)
+        self._bloco_persistencia(canais)
+        self._bloco_eventos(avisos)
+        quando = ttk.LabelFrame(avisos, text="Quando avisar e comandos pelo Telegram", padding=10)
+        quando.pack(fill="x", pady=6)
+        self.opcoes = BlocoOpcoes(quando, lambda: self.app.settings, "avisos", "telegram")
+        self.opcoes.pack(fill="x")
 
     def _bloco_telegram(self, parent):
         cfg = self.app.settings["notificacoes"]
@@ -255,9 +265,8 @@ class TelaNotificacoes(ttk.Frame):
         self.var_lembrar = tk.BooleanVar(value=existe_segredos_notificacao_salvos())
         ttk.Checkbutton(frame, text="Salvar neste computador", variable=self.var_lembrar, command=self._alternar_persistencia).pack(anchor="w", pady=(6, 0))
 
-        ttk.Button(frame, text="💾 Salvar configuração de notificações", command=self._salvar_config).pack(anchor="w", pady=(8, 0))
-
     def recarregar(self):
+        self.opcoes.recarregar()
         cfg = self.app.settings["notificacoes"]
         notif = self.app.sessao.notificacao
         self.var_telegram_ativo.set(cfg["telegram_ativo"])
@@ -309,6 +318,11 @@ class TelaNotificacoes(ttk.Frame):
             if problemas:
                 self.lbl_status.config(text="❌ Não salvo — e-mail: " + " ".join(problemas))
                 return
+        novos, problemas = self.opcoes.aplicar(self.app.settings)
+        if problemas:
+            self.lbl_status.config(text="❌ Não salvo: " + " ".join(problemas))
+            return
+        self.app.settings = novos
         cfg = self.app.settings["notificacoes"]
         cfg["telegram_ativo"] = self.var_telegram_ativo.get()
         cfg["ntfy_ativo"] = self.var_ntfy_ativo.get()
