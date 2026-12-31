@@ -433,6 +433,17 @@ def test_seletor_de_departamentos_da_gui(app_gui):
     assert j.resultado[0] == 673
 
 
+def test_guia_formatado_e_desempenho_sem_none(app_gui):
+    from app.gui.screens.ajuda import inserir_markdown
+    t = tk.Text(app_gui)
+    inserir_markdown(t, ["## Título\n", "- **Vaga:** use `01` em [guia](x.md)\n", "```\n", "a **b**\n", "```\n", "|A|B|\n", "|---|---|\n", "5 * 3 * 2\n"])
+    assert t.get("1.0", "end").strip() == "Título\n•  Vaga: use 01 em guia\na **b**\nA  ·  B\n5 * 3 * 2"
+    assert t.tag_ranges("negrito") and t.tag_ranges("codigo") and t.tag_ranges("bloco")
+    app_gui._mostrar("desempenho")
+    texto = app_gui._telas["desempenho"].txt.get("1.0", "end")
+    assert "CPU atual" in texto and "None" not in texto
+
+
 def test_execucao_recolhe_o_que_nem_todo_mundo_usa(app_gui):
     tela = app_gui._telas["execucao"]
     tela._mostrar_mais(False)

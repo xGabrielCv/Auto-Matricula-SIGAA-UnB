@@ -166,6 +166,8 @@ class SniperApp(tk.Tk):
         self._telas[nome] = frame
 
     def _mostrar(self, nome):
+        if nome == "desempenho":
+            self._telas[nome].recarregar()  # mede ao abrir: os números da inicialização já não valem
         self._telas[nome].tkraise()
 
     def recarregar_telas(self):

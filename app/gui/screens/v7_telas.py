@@ -838,24 +838,20 @@ class TelaDesempenho(ttk.Frame):
         self.prog = ttk.Progressbar(self, mode="determinate", maximum=100)
         self.txt = tk.Text(self, wrap="word", height=22)
         self.txt.pack(fill="both", expand=True)
-        self.recarregar()
 
     def encerrar_tarefas(self):
         self._stop_bench.set()
 
     def recarregar(self):
-        m = self._monitor.amostrar()
-        app_m = m["app"]
-        sys_m = m["sistema"]
-        mot = m["motor"]
-        arm = m["armazenamento"]
+        m = self._monitor.amostrar_pronto()
+        app_m, sys_m, mot, arm = ({k: "—" if v is None else v for k, v in m[g].items()} for g in ("app", "sistema", "motor", "armazenamento"))
         self.txt.delete("1.0", "end")
         self.txt.insert("end", "=== 1. CONSUMO DO SIGAA SNIPER ===\n")
         self.txt.insert("end", f"  RAM atual: {app_m['ram_atual_mb']} MB | Média: {app_m['ram_media_mb']} MB | Pico: {app_m['ram_pico_mb']} MB | Cresc.: {app_m['crescimento_memoria_mb']} MB\n")
         self.txt.insert("end", f"  CPU atual: {app_m['cpu_atual_pct']}% | Média: {app_m['cpu_media_pct']}% | Pico: {app_m['cpu_pico_pct']}%\n")
-        self.txt.insert("end", f"  Threads: {app_m['threads']} | PID: {m['pid']} | Uptime: {round(m['uptime_app_seg'], 1)}s\n\n")
+        self.txt.insert("end", f"  Threads: {app_m['threads']} | PID: {m['pid']} | Medindo há {round(m['uptime_app_seg'])} s\n\n")
         self.txt.insert("end", "=== 2. CONSUMO DO COMPUTADOR ===\n")
-        if sys_m.get("ram"):
+        if m["sistema"].get("ram"):
             self.txt.insert("end", f"  RAM sistema: {sys_m['ram']['usada_mb']} / {sys_m['ram']['total_mb']} MB ({sys_m['ram']['percentual']}%) | Livre: {sys_m['ram']['disponivel_mb']} MB\n")
         self.txt.insert("end", f"  CPU total do PC: {sys_m['cpu_total_pct']}% ({m['num_cpus_logicos']} CPUs lógicos)\n\n")
         self.txt.insert("end", "=== 3. MOTOR & ARMAZENAMENTO ===\n")

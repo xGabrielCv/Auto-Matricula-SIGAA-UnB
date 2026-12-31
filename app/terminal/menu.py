@@ -1775,11 +1775,11 @@ def _sub_calendario_terminal(cal_mod, pasta_data):
 
 def _sub_desempenho_terminal(bench_mod, obter_monitor_recursos, pasta_data):
     while True:
-        rec = obter_monitor_recursos().amostrar()
-        app_m, sys_m, arm = rec["app"], rec["sistema"], rec["armazenamento"]
+        rec = obter_monitor_recursos().amostrar_pronto()
+        app_m, sys_m, arm = ({k: "—" if v is None else v for k, v in rec[g].items()} for g in ("app", "sistema", "armazenamento"))
         cabecalho("⚡ Desempenho & Benchmarks (100% Simulado)")
         print(f"SIGAA Sniper (PID {rec['pid']}): RAM={app_m['ram_atual_mb']} MB (pico={app_m['ram_pico_mb']} MB) | CPU={app_m['cpu_atual_pct']}% | Threads={app_m['threads']}")
-        if sys_m.get("ram"):
+        if rec["sistema"].get("ram"):
             print(f"Computador: RAM={sys_m['ram']['usada_mb']}/{sys_m['ram']['total_mb']} MB ({sys_m['ram']['percentual']}%) | CPU={sys_m['cpu_total_pct']}%")
         print(f"Armazenamento: Hist={arm['historico_mb']} MB | Cat={arm['catalogo_mb']} MB | Bench={arm['benchmarks_mb']} MB | Logs={arm['logs_mb']} MB")
         opcao("[1] Benchmark Rápido")

@@ -2,6 +2,12 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [8.0.1] — 2026-12-31
+
+### 🐛 Correções
+- **Ajuda da interface gráfica**: o guia aparece formatado (títulos, listas, negrito e código), sem os sinais do Markdown.
+- **Desempenho** na interface gráfica e no terminal: o uso de CPU é medido antes de aparecer (antes mostrava "None%"), e a janela mede de novo sempre que a tela é aberta.
+
 ## [8.0.0] — 2026-12-31
 
 ### ✨ Novidades

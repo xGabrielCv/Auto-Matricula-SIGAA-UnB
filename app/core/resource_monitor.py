@@ -270,6 +270,14 @@ class MonitorRecursos:
         self._ram_inicial_mb: Optional[float] = medir_memoria_mb()
         self._amostras: Deque[Dict[str, Any]] = deque(maxlen=max_amostras)
 
+    def amostrar_pronto(self, *args, **kwargs) -> Dict[str, Any]:
+        """Para quem mostra uma leitura só: o uso de CPU é a diferença entre duas amostras, então a primeira nunca o tem."""
+        leitura = self.amostrar(*args, **kwargs)
+        if leitura["app"]["cpu_atual_pct"] is None:
+            time.sleep(0.2)
+            leitura = self.amostrar(*args, **kwargs)
+        return leitura
+
     def amostrar(self, motor_snapshot: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Coleta uma medição real não bloqueante (calcula CPU pelo delta desde a
         amostra anterior, nunca dorme nem trava a interface)."""
