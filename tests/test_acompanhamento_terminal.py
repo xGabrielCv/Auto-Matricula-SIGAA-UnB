@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
 import time
+
+import pytest
 
 from app.terminal import acompanhamento
 
@@ -190,3 +193,36 @@ def test_tecla_p_pausa_e_retoma(raiz_temporaria, monkeypatch):
     motor = MotorPausavel()
     acompanhamento.acompanhar_execucao(motor, imprimir=lambda _t: None)
     assert MotorPausavel.historico == ["pausar", "retomar"] and motor.parado_por_pedido
+
+
+@pytest.mark.parametrize("colunas,linhas", [(80, 24), (100, 30), (120, 30), (130, 40)])
+def test_painel_do_terminal_cabe_em_qualquer_tamanho(colunas, linhas):
+    """Regressão: as duas últimas disciplinas e os números do topo ficavam fora do painel."""
+    from rich.console import Console
+    from app.dashboard.cli_dashboard import atualizar_layout, montar_layout
+    from app.dashboard.metrics import ColetorMetricas
+    agora = time.time()
+
+    def alvo(i, estado="buscando"):
+        return {"chave": f"FGA{i:04d}-01", "estado": estado, "estado_rotulo": "Buscando", "vagas": 0, "ativo": True, "ultima_leitura": agora, "buscas": 9, "vagas_vistas": 0}
+    snap = {"alvos": [alvo(1), alvo(2)], "workers": [], "num_workers": 6, "inicio": agora, "fim": None, "fase": "monitorando",
+            "telemetria": {"pontos": [{"t": agora - i, "req": i % 9, "p50": 200 + i, "p95": 300, "erros": {}} for i in range(60)]}}
+    layout = montar_layout(com_rodape=True, qtd_alvos=2)
+    console = Console(record=True, width=colunas, height=linhas, legacy_windows=False, file=open(os.devnull, "w", encoding="utf-8"))
+    atualizar_layout(layout, ColetorMetricas(), acompanhamento._rodape(MotorFalso(), False), snap, console.size)
+    console.print(layout)
+    texto = console.export_text()
+    for esperado in ("FGA0001-01", "FGA0002-01", "Resposta, último minuto: ", "Buscas/s, último minuto: ", "█", "Rodando há", "aguardando", "ver linhas de log"):
+        assert esperado in texto, (esperado, texto)
+    assert "…" not in texto.replace("disciplinas…", "").replace("execução…", "")
+
+
+def test_painel_do_terminal_com_muitas_disciplinas_mostra_primeiro_as_com_vaga():
+    from rich.console import Console
+    from app.dashboard.cli_dashboard import gerar_painel_alvos
+    alvos = [{"chave": f"D{i}", "estado": "vaga" if i == 11 else "buscando", "estado_rotulo": "x", "vagas": 1, "ativo": True, "ultima_leitura": None,
+              "buscas": 0, "vagas_vistas": 0} for i in range(12)]
+    console = Console(record=True, width=120, legacy_windows=False, file=open(os.devnull, "w", encoding="utf-8"))
+    console.print(gerar_painel_alvos({"alvos": alvos, "workers": [], "num_workers": 6, "inicio": 1, "fim": None, "fase": "monitorando"}))
+    texto = console.export_text()
+    assert "D11" in texto and "e mais 4 disciplina(s)" in texto

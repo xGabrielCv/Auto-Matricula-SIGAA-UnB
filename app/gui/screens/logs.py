@@ -65,25 +65,25 @@ class TelaLogs(ttk.Frame):
         filtros = ttk.Frame(self)
         filtros.pack(fill="x", pady=(10, 10))
 
-        ttk.Label(filtros, text="Nível:").grid(row=0, column=0, padx=(0, 4))
+        ttk.Label(filtros, text="Nível:").pack(side="left", padx=(0, 4))
         self.var_nivel = tk.StringVar(value="Todos")
-        ttk.Combobox(filtros, textvariable=self.var_nivel, values=["Todos", "INFO", "WARNING", "ERROR", "CRITICAL"], width=10, state="readonly").grid(row=0, column=1, padx=(0, 10))
+        ttk.Combobox(filtros, textvariable=self.var_nivel, values=["Todos", "INFO", "WARNING", "ERROR", "CRITICAL"], width=10, state="readonly").pack(side="left", padx=(0, 10))
 
-        ttk.Label(filtros, text="Categoria:").grid(row=0, column=2, padx=(0, 4))
+        ttk.Label(filtros, text="Categoria:").pack(side="left", padx=(0, 4))
         self.var_categoria = tk.StringVar(value="Todas")
-        ttk.Combobox(filtros, textvariable=self.var_categoria, values=["Todas"] + CATEGORIAS, width=14, state="readonly").grid(row=0, column=3, padx=(0, 10))
+        ttk.Combobox(filtros, textvariable=self.var_categoria, values=["Todas"] + CATEGORIAS, width=14, state="readonly").pack(side="left", padx=(0, 10))
 
-        ttk.Label(filtros, text="Worker:").grid(row=0, column=4, padx=(0, 4))
+        ttk.Label(filtros, text="Worker:").pack(side="left", padx=(0, 4))
         self.var_worker = tk.StringVar(value="Todos")
         self.combo_worker = ttk.Combobox(filtros, textvariable=self.var_worker, values=["Todos"], width=10, state="readonly")
-        self.combo_worker.grid(row=0, column=5, padx=(0, 10))
+        self.combo_worker.pack(side="left", padx=(0, 10))
 
-        ttk.Label(filtros, text="Buscar texto:").grid(row=0, column=6, padx=(0, 4))
+        ttk.Label(filtros, text="Buscar texto:").pack(side="left", padx=(0, 4))
         self.var_busca = tk.StringVar()
-        ttk.Entry(filtros, textvariable=self.var_busca, width=20).grid(row=0, column=7, padx=(0, 10))
+        ttk.Entry(filtros, textvariable=self.var_busca, width=16).pack(side="left", padx=(0, 10))
 
         self.var_pausar = tk.BooleanVar(value=False)
-        ttk.Checkbutton(filtros, text="Pausar atualização", variable=self.var_pausar).grid(row=0, column=8, padx=(4, 0))
+        ttk.Checkbutton(filtros, text="Pausar atualização", variable=self.var_pausar).pack(side="left", padx=(4, 0))
 
         for var in (self.var_nivel, self.var_categoria, self.var_worker, self.var_busca):
             var.trace_add("write", lambda *_: self._renderizar())

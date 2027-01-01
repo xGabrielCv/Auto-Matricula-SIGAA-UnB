@@ -389,6 +389,29 @@ def resumo_por_dia(dias: Optional[int] = None, disciplina: Optional[str] = None)
     ]
 
 
+def texto_graficos(dias: Optional[int] = None, disciplina: Optional[str] = None) -> str:
+    """Os gráficos do histórico em texto, para o terminal: barras por dia e mapa de dia × hora."""
+    por_dia = resumo_por_dia(dias, disciplina)[-21:]
+    if not por_dia:
+        return "Nenhuma execução no período."
+    maior = max(d["vagas_vistas"] for d in por_dia) or 1
+    linhas: List[str] = ["Vagas vistas e horas monitoradas por dia"]
+    for d in por_dia:
+        barra = "█" * max(1, round(30 * d["vagas_vistas"] / maior)) + " " if d["vagas_vistas"] else ""
+        linhas.append(f"  {d['dia'][8:]}/{d['dia'][5:7]}  {barra}{d['vagas_vistas']} vaga(s), {d['horas']:.1f} h".replace(".", ","))
+    linhas.append("")
+    mapa = mapa_aberturas_de_vaga(dias, disciplina)
+    linhas.append("Quando as vagas abriram (dia da semana × hora)")
+    if not mapa["total"]:
+        return "\n".join([*linhas, "  Nenhuma abertura registrada no período."])
+    maior = max(max(linha) for linha in mapa["matriz"])
+    linhas.append("       " + "".join(f"{h:02d}h   " for h in range(0, 24, 3)))
+    for nome, linha in zip(mapa["dias"], mapa["matriz"]):
+        linhas.append(f"  {nome[:3]:<3}  " + "".join(("·" if not v else "░▒▓█"[min(3, (4 * v - 1) // maior)]) * 2 for v in linha))
+    linhas.append(f"  · nenhuma   ░▒▓█ de poucas a muitas (o mais escuro = {maior})")
+    return "\n".join(linhas)
+
+
 def mapa_aberturas_de_vaga(dias: Optional[int] = None, disciplina: Optional[str] = None) -> Dict[str, Any]:
     """Sugestão 028: quantas vezes uma vaga ABRIU (0 → >0, ou primeira leitura já
     com vaga) em cada dia da semana × hora. Usa índice coberto `idx_leituras_cob`."""

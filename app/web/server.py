@@ -223,6 +223,7 @@ def _montar_rotas(e: EstadoWeb):
         _Rota("POST", r"/api/sobre/preferencias", corpo(e.preferencia_atualizacao)),
 
         _Rota("POST", r"/api/assistente/finalizar", corpo(e.finalizar_assistente)),
+        _Rota("GET", r"/api/configuracao-inicial", lambda _m, _q, _d: e.dados_assistente()),
         _Rota("POST", r"/api/configuracao-inicial/validar", corpo(e.validar_etapa_assistente)),
         _Rota("POST", r"/api/configuracao-inicial/resumo", corpo(e.resumo_assistente)),
         _Rota("POST", r"/api/encerrar", corpo(e.encerrar), exige_aviso=False),

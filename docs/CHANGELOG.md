@@ -2,6 +2,19 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [8.2.0] — 2026-12-31
+
+### ✨ Novidades
+- **Terminal**: assistente de configuração inicial, como na Web e na interface gráfica, e gráficos do histórico por dia e por horário. O painel ao vivo mostra a tendência do último minuto.
+- **Interface gráfica**: gráficos do Dashboard ao vivo (tempo de resposta, buscas, vagas, erros e distribuição) e do histórico (vagas e horas por dia, mapa de horários).
+- **Resumo periódico**: diz o que mudou desde o último resumo e quais disciplinas estavam com vaga na última leitura.
+
+### 🐛 Correções
+- **Refazer a configuração inicial** partia dos valores de fábrica: desligava o webhook e o e-mail e trocava o ritmo das buscas sem avisar. Agora começa com o que já está configurado.
+- **Interface gráfica em janela estreita ou com letra maior**: botões como "Enviar teste" e "Exportar CSV" sumiam da tela. As barras passam para a linha de baixo e os textos quebram.
+- **Painel do terminal**: as duas últimas disciplinas não apareciam na tabela, e os números do topo eram cortados em janelas comuns. Agora cabe a partir de 80×24 e se ajusta quando a janela muda de tamanho.
+- **Tema escuro da interface gráfica** aplicado também a listas, caixas de seleção, abas e barras de rolagem.
+
 ## [8.1.0] — 2026-12-31
 
 ### ✨ Mesmas funções nos três modos

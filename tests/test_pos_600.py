@@ -78,7 +78,7 @@ def _dados(**extra):
 
 
 def test_assistente_aplica_tudo_e_nao_reaparece(raiz_temporaria):
-    from app.gui.wizard_primeira_execucao import primeira_execucao
+    from app.core.configuracao_inicial import primeira_execucao
     s = carregar_settings()
     assert primeira_execucao(s, []) is True
     sessao = SessaoCredenciais()
@@ -115,7 +115,7 @@ def test_assistente_etapas_e_dispensa(raiz_temporaria):
     assert not r["problemas"] and len(r["avisos"]) >= 2
     s = ci.dispensar(carregar_settings())
     assert s["assistente_concluido"] and carregar_settings()["assistente_concluido"]
-    assert "Disciplinas novas: 1" in "\n".join(ci.resumo(_dados()))
+    assert "Disciplinas novas: 1" in "\n".join(ci.resumo(_dados(), s))
 
 
 # ── Estado parado ≠ execução (o problema do uso real) ────────────────────

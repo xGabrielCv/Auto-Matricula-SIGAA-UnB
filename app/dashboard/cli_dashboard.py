@@ -9,7 +9,7 @@ import re
 import time
 
 from rich.align import Align
-from rich.console import Console
+from rich.console import Console, Group
 from rich.layout import Layout
 from rich.live import Live
 from rich.panel import Panel
@@ -19,6 +19,8 @@ from app.dashboard.metrics import ColetorMetricas, LogTailer, formatar_uptime
 from app.utils.paths import caminho as caminho_projeto
 
 SEM_DADOS = "[dim]sem dados[/]"
+LARGURA_COMPLETA = 110
+MAX_ALVOS = 8  # linhas de disciplina no painel; as com vaga ou tentativa vêm primeiro
 
 
 def _fmt(valor, sufixo="", casas=1):
@@ -35,53 +37,50 @@ def _texto_saude(saude: dict) -> str:
     # quando status="aguardando_trafego" — formatá-lo com :.0% quebraria sempre.
     status = saude["status"]
     if status == "estavel":
-        return "[bold white on green] ✅ SISTEMA ESTÁVEL [/]"
+        return "[bold white on green] ESTÁVEL [/]"
     if status == "degradado":
-        return f"[bold black on yellow] ⚠️ DEGRADADO (Erros: {saude['taxa_erro']:.0%}) [/]"
+        return f"[bold black on yellow] DEGRADADO ({saude['taxa_erro']:.0%}) [/]"
     if status == "critico":
-        return f"[bold white on red] 📛 CRÍTICO (Erros: {saude['taxa_erro']:.0%}) [/]"
-    return "[bold yellow]AGUARDANDO TRÁFEGO[/]"
+        return f"[bold white on red] CRÍTICO ({saude['taxa_erro']:.0%}) [/]"
+    return "[bold yellow]aguardando[/]"
 
 
-def gerar_painel_topo(coletor: ColetorMetricas) -> Panel:
+def gerar_painel_topo(coletor: ColetorMetricas, snap: dict = None, largura: int = LARGURA_COMPLETA) -> Panel:
+    """Sempre três linhas de números; em terminal estreito ficam só os principais, sem quebrar nem cortar."""
     m = coletor.snapshot()
-    saude_txt = _texto_saude(m["saude"])
-
+    atual = [f"[b]Requisições:[/] [cyan]{_fmt(m['rps_atual'], '/s')}[/]", f"[b]Buscas:[/] [yellow]{_fmt(m['bps_atual'], '/s')}[/]",
+             f"[b]Resposta:[/] [cyan]{_fmt_ms(m['latencia_recente_ms'])}[/]", f"[b]Conexão:[/] {_texto_saude(m['saude'])}"]
+    buscas, tempo = f"[b]Buscas feitas:[/] [magenta]{m['total_buscas']}[/]", f"[b]Rodando há:[/] {formatar_uptime(m['uptime_bot_seg'])}"
+    if largura >= LARGURA_COMPLETA:
+        linhas = [atual,
+                  [f"Média: [blue]{_fmt(m['avg_rps'], '/s')}[/]", f"Média: [blue]{_fmt(m['avg_bps'], '/s')}[/]",
+                   f"Média: [blue]{_fmt_ms(m['latencia_media_ms'])}[/]", tempo],
+                  [f"Total: {m['total_reqs']}", buscas, f"Mín/máx: {_fmt_ms(m['latencia_min_ms'])} / {_fmt_ms(m['latencia_max_ms'])}"
+                   if m["latencia_min_ms"] is not None else f"Mín/máx: {SEM_DADOS}", f"Falhas de rede: {m['total_reqs_falha_rede']}"]]
+    else:
+        linhas = [[atual[1], atual[2]], [atual[3], tempo], [buscas, f"Falhas de rede: {m['total_reqs_falha_rede']}"]]
     grid = Table.grid(expand=True)
-    for _ in range(4):
-        grid.add_column(justify="center", ratio=1)
-
-    grid.add_row(
-        f"[b]Atual (RPS):[/] [cyan]{_fmt(m['rps_atual'], ' req/s')}[/]",
-        f"[b]Atual (BPS):[/] [yellow]{_fmt(m['bps_atual'], ' bps')}[/]",
-        f"[b]Latência (Últ. 100):[/] [cyan]{_fmt_ms(m['latencia_recente_ms'])}[/]",
-        f"[b]Saúde do Link:[/] {saude_txt}",
-    )
-    grid.add_row(
-        f"Média Histórica: [blue]{_fmt(m['avg_rps'], ' req/s')}[/]",
-        f"Média Histórica: [blue]{_fmt(m['avg_bps'], ' bps')}[/]",
-        f"Média Geral: [blue]{_fmt_ms(m['latencia_media_ms'])}[/]",
-        f"[b]Uptime Bot:[/] [dim]{formatar_uptime(m['uptime_bot_seg'])}[/]",
-    )
-    grid.add_row(
-        f"[b]Total Reqs:[/] {m['total_reqs']} [dim]({m['total_reqs_falha_rede']} c/ falha de rede)[/]",
-        f"[b]Total Buscas:[/] [magenta]{m['total_buscas']}[/]",
-        f"[b]Mín/Máx:[/] [green]{_fmt_ms(m['latencia_min_ms'])}[/] / [red]{_fmt_ms(m['latencia_max_ms'])}[/]",
-        f"[b]Uptime Painel:[/] [dim]{formatar_uptime(m['uptime_dashboard_seg'])}[/]",
-    )
-
+    for _ in linhas[0]:
+        grid.add_column(justify="center", ratio=1, no_wrap=True)
+    for linha in linhas:
+        grid.add_row(*linha)
+    if snap is not None:
+        from app.dashboard.analise import sparklines, tendencia_em_texto
+        ultimos, cabem = sparklines(snap["telemetria"]["pontos"]), max(10, min(60, largura - 34))
+        grid = Group(grid, f" [b]Resposta, último minuto:[/] [cyan]{tendencia_em_texto(ultimos['p50'], cabem)}[/]",
+                     f" [b]Buscas/s, último minuto:[/] [yellow]{tendencia_em_texto(ultimos['rps'], cabem)}[/]")
     return Panel(grid, title="[bold white]⚡ RADAR DE TRÁFEGO E TELEMETRIA[/]", style="blue")
 
 
 def gerar_tabela_workers(coletor: ColetorMetricas) -> Panel:
     m = coletor.snapshot()
-    table = Table(expand=True, show_header=True, header_style="bold magenta", border_style="dim")
+    table = Table(expand=True, show_header=True, header_style="bold magenta", box=None)
     table.add_column("Worker", justify="center", width=8)
     table.add_column("Erros", justify="center", width=8)
     table.add_column("Buscas", justify="center", width=10)
     table.add_column("Última Ação", justify="left")
     table.add_column("Latência", justify="center", width=12)
-    table.add_column("Idle (Ocioso)", justify="center", width=15)
+    table.add_column("Ocioso", justify="center", width=15)
 
     agora_real = time.time()
 
@@ -127,15 +126,21 @@ COR_ESTADO_ALVO = {"vaga": "bold green", "matriculada": "bold green", "simulada"
 def gerar_painel_alvos(snap: dict) -> Panel:
     """Estado de cada disciplina, vindo direto do motor (sugestão 019)."""
     from app.dashboard.analise import descrever_fase, tempo_relativo
-    table = Table(expand=True, show_header=True, header_style="bold magenta", border_style="dim")
+    # Sem bordas internas: elas ocupavam o espaço das últimas disciplinas, que não apareciam.
+    table = Table(expand=True, show_header=True, header_style="bold magenta", box=None)
     for titulo, justificar in (("Disciplina", "left"), ("Estado", "left"), ("Vagas", "center"),
                                ("Última leitura", "center"), ("Buscas", "center"), ("Vaga vista", "center")):
-        table.add_column(titulo, justify=justificar)
-    for a in snap["alvos"]:
+        table.add_column(titulo, justify=justificar, no_wrap=True)
+    alvos = snap["alvos"]
+    if len(alvos) > MAX_ALVOS:
+        alvos = sorted(alvos, key=lambda a: a["estado"] not in COR_ESTADO_ALVO)
+    for a in alvos[:MAX_ALVOS]:
         cor = COR_ESTADO_ALVO.get(a["estado"], "white")
         table.add_row(a["chave"], f"[{cor}]{a['estado_rotulo']}[/]", "—" if a["vagas"] is None else str(a["vagas"]),
                       tempo_relativo(a["ultima_leitura"]), str(a["buscas"]), str(a["vagas_vistas"]))
-    return Panel(table, title=f"[bold white]📚 DISCIPLINAS — {descrever_fase(snap)['texto']}[/]", style="magenta")
+    resto = len(alvos) - MAX_ALVOS
+    return Panel(table, title=f"[bold white]📚 DISCIPLINAS — {descrever_fase(snap)['texto']}[/]", style="magenta",
+                 subtitle=f"e mais {resto} disciplina(s) em busca" if resto > 0 else None)
 
 
 def criar_console() -> Console:
@@ -147,19 +152,24 @@ def criar_console() -> Console:
 
 def montar_layout(com_rodape: bool = False, qtd_alvos: int = 0) -> Layout:
     layout = Layout()
-    partes = [Layout(name="topo", size=5)]
+    partes = [Layout(name="topo", size=7 if qtd_alvos else 5)]
     if qtd_alvos:
-        partes.append(Layout(name="alvos", size=min(qtd_alvos, 8) + 4))
+        partes.append(Layout(name="alvos", size=min(qtd_alvos, MAX_ALVOS) + 3))
     partes += [Layout(name="meio"), Layout(name="base", size=10)]
     if com_rodape:
-        partes.append(Layout(name="rodape", size=3))
+        partes.append(Layout(name="rodape", size=4))
     layout.split(*partes)
     layout["base"].split_row(Layout(name="vagas", ratio=2), Layout(name="erros", ratio=1))
     return layout
 
 
-def atualizar_layout(layout: Layout, coletor: ColetorMetricas, rodape=None, snap=None) -> None:
-    layout["topo"].update(gerar_painel_topo(coletor))
+def atualizar_layout(layout: Layout, coletor: ColetorMetricas, rodape=None, snap=None, tamanho=None) -> None:
+    """`tamanho` = (colunas, linhas) do terminal agora: o painel se ajusta se a janela mudar de tamanho."""
+    largura, altura = tamanho or (LARGURA_COMPLETA, 40)
+    layout["base"].size = 10 if altura >= 36 else 5 if largura >= LARGURA_COMPLETA else 6
+    fixas = sum(parte.size or 0 for parte in layout.children if parte.name != "meio")
+    layout["meio"].visible = altura - fixas >= 4  # sem espaço, os workers saem antes das disciplinas
+    layout["topo"].update(gerar_painel_topo(coletor, snap, largura))
     if snap is not None:
         try:
             layout["alvos"].update(gerar_painel_alvos(snap))

@@ -1,7 +1,7 @@
 """
-Assistente de configuração inicial — regra única para a Web e a interface gráfica.
+Assistente de configuração inicial — regra única para a Web, a interface gráfica e o terminal.
 
-As duas interfaces mostram as mesmas etapas e pedem a validação daqui antes de
+As três interfaces mostram as mesmas etapas e pedem a validação daqui antes de
 avançar; a aplicação final também passa por aqui (e de novo pela validação).
 Etapas (todas podem ser deixadas como estão, exceto quando algo foi preenchido
 de forma inválida):
@@ -19,7 +19,7 @@ import copy
 from typing import Any, Dict, List, Tuple
 
 from app.core.config import (
-    PRESETS_CARGA, PRIORIDADES, Disciplina, analisar_disciplina, salvar_disciplinas, salvar_segredos_notificacao,
+    PRESETS_CARGA, PRIORIDADES, Disciplina, analisar_disciplina, existe_segredos_notificacao_salvos, preset_correspondente, salvar_disciplinas, salvar_segredos_notificacao,
     salvar_settings, validar_settings,
 )
 from app.core.validadores import (
@@ -34,6 +34,40 @@ ETAPAS = [
 
 def _bool(v: Any) -> bool:
     return v is True or (isinstance(v, str) and v.lower() in ("1", "true", "sim", "on"))
+
+
+def primeira_execucao(settings: Dict[str, Any], disciplinas: List[Disciplina]) -> bool:
+    """O assistente abre sozinho enquanto não foi concluído nem dispensado e não há disciplinas."""
+    return not settings.get("assistente_concluido") and not disciplinas
+
+
+def perfis(settings: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Perfis de carga oferecidos. Com valores próprios, entra também a opção de não mexer neles."""
+    atual = {"rotulo": "Manter como está", "num_workers": settings["num_workers"], "intervalo_busca": settings["intervalo_busca"]}
+    proprio = preset_correspondente(settings["num_workers"], settings["intervalo_busca"]) is None
+    return {**({"atual": atual} if proprio else {}), **PRESETS_CARGA}
+
+
+def dados_iniciais(settings: Dict[str, Any], disciplinas: List[Disciplina], sessao: Any) -> Dict[str, Any]:
+    """Ponto de partida das três interfaces: o que já está configurado. Refazer o assistente não pode
+    desligar canais nem trocar a carga sem a pessoa pedir."""
+    n, segredos = settings["notificacoes"], sessao.notificacao
+    nova = primeira_execucao(settings, disciplinas)
+    return {
+        "credenciais": {"usuario": "", "senha": "", "cpf": "", "nascimento": ""},
+        "disciplinas": [],
+        "execucao": {"modo": settings.get("modo", "monitoramento"), "dry_run": nova or bool(settings.get("dry_run", True)),
+                     "preset": "leve" if nova else preset_correspondente(settings["num_workers"], settings["intervalo_busca"]) or "atual",
+                     "verificacao_previa": bool(settings.get("verificacao_previa", True))},
+        "notificacoes": {"windows_ativo": bool(n.get("windows_ativo")), "webhook_ativo": bool(n.get("webhook_ativo")),
+                         "webhook_formato": n.get("webhook_formato", "discord"), "webhook_url": segredos.webhook_url,
+                         "email_ativo": bool(n.get("email_ativo")),
+                         "email": {"servidor": "", "porta": 587, "seguranca": "starttls", "usuario": "", "destinatario": "",
+                                   "remetente": "", **(n.get("email") or {})},
+                         "email_senha": segredos.email_senha, "lembrar_segredos": existe_segredos_notificacao_salvos()},
+        "paineis": {"carregar_ultima_execucao": bool(settings.get("carregar_ultima_execucao")),
+                    "abrir_dashboard_ao_iniciar": bool(settings.get("abrir_dashboard_ao_iniciar", True))},
+    }
 
 
 def validar_credenciais(c: Dict[str, Any]) -> List[str]:
@@ -74,7 +108,7 @@ def validar_execucao(e: Dict[str, Any]) -> List[str]:
     problemas = []
     if e.get("modo", "monitoramento") not in ("matricula", "monitoramento"):
         problemas.append("Escolha um modo de operação.")
-    if e.get("preset", "leve") not in PRESETS_CARGA:
+    if e.get("preset", "leve") not in (*PRESETS_CARGA, "atual"):
         problemas.append("Escolha um perfil de carga.")
     return problemas
 
@@ -137,7 +171,7 @@ def aplicar(dados: Dict[str, Any], settings: Dict[str, Any], disciplinas: List[D
     s = copy.deepcopy(settings)
     s["modo"] = execucao.get("modo", s.get("modo", "monitoramento"))
     s["dry_run"] = True if s["modo"] == "monitoramento" else _bool(execucao.get("dry_run", True))
-    preset = PRESETS_CARGA[execucao.get("preset", "leve")]
+    preset = PRESETS_CARGA.get(execucao.get("preset", "leve"), s)  # "atual" mantém os valores de agora
     s["num_workers"], s["intervalo_busca"] = preset["num_workers"], preset["intervalo_busca"]
     s["verificacao_previa"] = _bool(execucao.get("verificacao_previa", True))
     cfg_n = s["notificacoes"]
@@ -188,7 +222,7 @@ def dispensar(settings: Dict[str, Any]) -> Dict[str, Any]:
     return s
 
 
-def resumo(dados: Dict[str, Any]) -> List[str]:
+def resumo(dados: Dict[str, Any], settings: Dict[str, Any]) -> List[str]:
     cred = dados.get("credenciais") or {}
     e = dados.get("execucao") or {}
     n = dados.get("notificacoes") or {}
@@ -203,7 +237,7 @@ def resumo(dados: Dict[str, Any]) -> List[str]:
         + "".join(f"\n  • {str(d.get('codigo', '')).upper()}-{d.get('turma', '')} (depto {d.get('departamento')}"
                   + (f", grupo {d.get('grupo')}" if d.get("grupo") else "") + f", prioridade {d.get('prioridade') or 'normal'})"
                   for d in dados.get("disciplinas") or []),
-        f"Modo: {modo} · perfil de carga {PRESETS_CARGA.get(e.get('preset', 'leve'), PRESETS_CARGA['leve'])['rotulo']}"
+        f"Modo: {modo} · perfil de carga {perfis(settings).get(e.get('preset', 'leve'), PRESETS_CARGA['leve'])['rotulo'].lower()}"
         + (" · verificação prévia" if _bool(e.get("verificacao_previa", True)) else ""),
         f"Notificações: {', '.join(canais) if canais else 'nenhuma (pode ativar depois)'}",
         f"Ao abrir: {'carregar dados da última execução' if _bool(p.get('carregar_ultima_execucao')) else 'painéis começam vazios'}",

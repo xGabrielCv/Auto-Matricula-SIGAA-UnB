@@ -12,14 +12,8 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from app.core import configuracao_inicial as ci
-from app.core.config import PRESETS_CARGA
 from app.gui.responsive import aplicar_geometria_responsiva, tornar_rolavel
 from app.gui.tema import cor
-
-
-def primeira_execucao(settings: dict, disciplinas: list) -> bool:
-    """Mostra o assistente enquanto ele não foi concluído nem dispensado e não há disciplinas."""
-    return not settings.get("assistente_concluido") and not disciplinas
 
 
 class AssistentePrimeiraExecucao(tk.Toplevel):
@@ -37,16 +31,7 @@ class AssistentePrimeiraExecucao(tk.Toplevel):
             pass
 
         self.etapa = 0
-        self.dados = {
-            "credenciais": {"usuario": "", "senha": "", "cpf": "", "nascimento": ""},
-            "disciplinas": [],
-            "execucao": {"modo": app.settings.get("modo", "monitoramento"), "dry_run": True, "preset": "leve", "verificacao_previa": True},
-            "notificacoes": {"windows_ativo": False, "webhook_ativo": False, "webhook_formato": "discord", "webhook_url": "",
-                             "email_ativo": False, "email": {"servidor": "", "porta": 587, "seguranca": "starttls", "usuario": "",
-                                                             "destinatario": "", "remetente": ""},
-                             "email_senha": "", "lembrar_segredos": False},
-            "paineis": {"carregar_ultima_execucao": False, "abrir_dashboard_ao_iniciar": True},
-        }
+        self.dados = ci.dados_iniciais(app.settings, app.disciplinas, app.sessao)
         self.etapas = [self._boas_vindas, self._credenciais, self._disciplinas, self._execucao, self._notificacoes,
                        self._paineis, self._revisao]
 
@@ -247,7 +232,7 @@ class AssistentePrimeiraExecucao(tk.Toplevel):
                 ttk.Label(self.corpo, text="⚠️ Sem DRY RUN, ao achar vaga o programa confirma a matrícula de verdade.",
                           foreground=cor("#cf222e")).pack(anchor="w")
         ttk.Label(self.corpo, text="Perfil de carga (quanto o programa consulta o SIGAA):").pack(anchor="w", pady=(8, 0))
-        rotulos = {k: f"{p['rotulo']} — {p['num_workers']} workers, {p['intervalo_busca']}s" for k, p in PRESETS_CARGA.items()}
+        rotulos = {k: f"{p['rotulo']} — {p['num_workers']} workers, {p['intervalo_busca']}s" for k, p in ci.perfis(self.app.settings).items()}
         var_p = tk.StringVar(value=rotulos[ex["preset"]])
         var_p.trace_add("write", lambda *_: ex.__setitem__("preset", next(k for k, v in rotulos.items() if v == var_p.get())))
         ttk.Combobox(self.corpo, textvariable=var_p, values=list(rotulos.values()), state="readonly", width=46).pack(anchor="w")
@@ -307,5 +292,5 @@ class AssistentePrimeiraExecucao(tk.Toplevel):
 
     def _revisao(self):
         self._titulo("6. Revisão", "Confira. \"◀ Voltar\" corrige qualquer etapa; \"✔ Concluir\" confere tudo de novo e salva.")
-        for linha in ci.resumo(self.dados):
+        for linha in ci.resumo(self.dados, self.app.settings):
             ttk.Label(self.corpo, text=linha, wraplength=600, justify="left").pack(anchor="w", pady=1)

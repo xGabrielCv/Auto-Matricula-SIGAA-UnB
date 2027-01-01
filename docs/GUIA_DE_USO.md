@@ -32,9 +32,9 @@ Recomendado: a **Interface Web** — é o jeito mais fácil de configurar e acom
 
 ### Configuração inicial guiada
 
-Na primeira vez que você abre a Interface Web ou a interface gráfica, um assistente guia a configuração em etapas: **Boas-vindas → Credenciais → Disciplinas → Execução → Notificações → Painéis → Revisão**. Cada etapa é conferida antes de avançar — se algo estiver errado, a mensagem diz exatamente o quê (ex: "O CPF precisa ter 11 dígitos — você digitou 10."). Você pode **voltar**, **cancelar** ou escolher **Configurar depois** (nenhum dado é salvo — o assistente só deixa de abrir sozinho). Na Revisão aparece tudo o que foi escolhido; **✔ Concluir** salva.
+Na primeira vez que você abre o programa (na Interface Web, na interface gráfica ou no terminal), um assistente guia a configuração em etapas: **Boas-vindas → Credenciais → Disciplinas → Execução → Notificações → Painéis → Revisão**. Cada etapa é conferida antes de avançar — se algo estiver errado, a mensagem diz exatamente o quê (ex: "O CPF precisa ter 11 dígitos — você digitou 10."). Você pode **voltar**, **cancelar** ou escolher **Configurar depois** (nenhum dado é salvo — o assistente só deixa de abrir sozinho). Na Revisão aparece tudo o que foi escolhido; **✔ Concluir** salva.
 
-Depois de concluído, o assistente não reaparece. Para refazê-lo: **Config. Avançadas → 🧭 Refazer a configuração inicial** (ou `Ctrl + K` → "Refazer a configuração inicial" na Web). As credenciais digitadas no assistente continuam só na memória, a menos que você marque para salvá-las.
+Depois de concluído, o assistente não reaparece. Para refazê-lo: **Config. Avançadas → 🧭 Refazer a configuração inicial** (ou `Ctrl + K` → "Refazer a configuração inicial" na Web; no terminal, **Configurações → Mais opções → [20]**). Ele começa com o que você já configurou: o que você não mudar continua igual. As credenciais digitadas no assistente continuam só na memória, a menos que você marque para salvá-las.
 
 ## Interface Web (recomendada)
 
@@ -156,7 +156,7 @@ Acompanha a execução em tempo real. Na Interface Web ele tem quatro abas:
 
 Ao terminar uma execução, o botão **📋 Resumo da execução** mostra o que aconteceu: duração, resultado de cada disciplina, buscas, vagas vistas, tentativas e erros. Uma cópia de cada resumo fica em `data/relatorios/` (os 50 mais recentes).
 
-A interface gráfica mostra o mesmo, exceto os gráficos (que ficam na Web). No terminal, o painel ao vivo inclui a tabela de disciplinas, e o resumo é impresso quando a execução termina.
+A interface gráfica mostra o mesmo; os gráficos abrem em **Dashboard → 📈 Gráficos** e se atualizam sozinhos. No terminal, o painel ao vivo inclui a tabela de disciplinas e a tendência do último minuto (tempo de resposta e buscas por segundo), e o resumo é impresso quando a execução termina.
 
 Qualquer número que o programa não consiga calcular com confiança aparece como "sem dados" em vez de mostrar um valor inventado.
 
@@ -178,7 +178,7 @@ Cada execução encerrada é gravada no computador (`data/historico.db`) — sem
 
 **Ações registradas:** a mesma tela lista o que foi feito e quando — aceite do aviso legal (com a versão do texto aceito), início e parada de execuções, mudanças de configuração (de quanto para quanto, quando não é dado sensível), perfis aplicados, importações… Nunca guarda senha, CPF ou tokens. No terminal: Diagnóstico → Histórico → **[A]**.
 
-A Central de Logs também exporta os eventos filtrados em CSV. A interface gráfica (aba **Histórico**) e o terminal (**Diagnóstico → Histórico de execuções**) também comparam duas execuções, mostram os horários com mais vagas e exportam execuções e vagas vistas; só os gráficos ficam na Web. No terminal, a exportação vai para `data/exportacoes/`.
+A Central de Logs também exporta os eventos filtrados em CSV. A interface gráfica (aba **Histórico**) e o terminal (**Diagnóstico → Histórico de execuções**) também comparam duas execuções, mostram os gráficos por dia e por horário, os horários com mais vagas e exportam execuções e vagas vistas. No terminal, a exportação vai para `data/exportacoes/`.
 
 Em **Config. Avançadas** você pode desligar o histórico ou mudar quantos dias ele guarda (padrão: 180; 0 guarda para sempre). **Apagar histórico** remove o banco inteiro.
 
@@ -190,7 +190,7 @@ O programa funciona perfeitamente sem nenhuma notificação configurada. Se quis
 - **ntfy:** avisa por um app/site gratuito de notificações push.
 - **Alarme sonoro:** toca um som no computador quando encontra vaga.
 
-Além de vagas e matrículas, você pode receber **alertas de problema**, o aviso de **worker recriado**, um **resumo periódico** ("está tudo bem?": buscas, vagas, erros e alertas das últimas horas — o intervalo é ajustável, padrão 6 horas) e um **resumo ao encerrar**. Marque só o que quiser em "Quais eventos notificar" (os menos usados ficam em "Mais eventos").
+Além de vagas e matrículas, você pode receber **alertas de problema**, o aviso de **worker recriado**, um **resumo periódico** ("está tudo bem?": buscas, vagas, erros e alertas, com o que mudou desde o último resumo e as disciplinas com vaga na última leitura — o intervalo é ajustável, padrão 6 horas) e um **resumo ao encerrar**. Marque só o que quiser em "Quais eventos notificar" (os menos usados ficam em "Mais eventos").
 
 **Quando avisar:**
 

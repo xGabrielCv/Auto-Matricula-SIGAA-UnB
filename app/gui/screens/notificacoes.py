@@ -151,10 +151,12 @@ class TelaNotificacoes(ttk.Frame):
         win = ttk.LabelFrame(parent, text="Notificação do Windows", padding=10)
         win.pack(fill="x", pady=6)
         self.var_windows_ativo = tk.BooleanVar(value=cfg.get("windows_ativo", False))
-        ttk.Checkbutton(win, text="Mostrar um aviso na área de notificações do Windows (não precisa configurar nada)",
+        linha = ttk.Frame(win)
+        linha.pack(fill="x")
+        ttk.Checkbutton(linha, text="Avisar na área de notificações do Windows (não precisa configurar nada)",
                         variable=self.var_windows_ativo,
                         state="normal" if windows_notif.disponivel() else "disabled").pack(side="left")
-        ttk.Button(win, text="Enviar teste", command=lambda: self._testar_canal("Windows", windows_notif.testar_windows)).pack(side="right")
+        ttk.Button(linha, text="Enviar teste", command=lambda: self._testar_canal("Windows", windows_notif.testar_windows)).pack(side="right")
 
         wh = ttk.LabelFrame(parent, text="Webhook (Discord, Slack…)", padding=10)
         wh.pack(fill="x", pady=6)

@@ -335,3 +335,96 @@ def test_api_recusa_tipos_errados_sem_erro_interno(web):  # noqa: F811
                         ("calendario/confirmar", {"periodo": "2026.2", "janelas": ["x"]}), ("configuracao-inicial/validar", {"pendentes": True, "dados": 1}),
                         ("notificacoes", {"eventos": 3})):
         assert c.post(f"/api/{rota}", headers=H, json=corpo).status_code < 500, rota
+
+
+# ── Configuração inicial e gráficos nos três modos ──────────────────────
+
+def _com_canais_ativos():
+    """Configuração de quem já usa o programa: webhook, e-mail e carga própria."""
+    from app.core.credentials import obter_sessao
+    s = carregar_settings()
+    s.update(num_workers=6, intervalo_busca=1.1, assistente_concluido=True, dry_run=False, modo="matricula")
+    s["notificacoes"].update(webhook_ativo=True, email_ativo=True, windows_ativo=True, email={
+        "servidor": "smtp.exemplo.com", "porta": 587, "usuario": "a@exemplo.com", "destinatario": "b@exemplo.com", "remetente": "", "seguranca": "starttls"})
+    salvar_settings(s)
+    n = obter_sessao().notificacao
+    n.webhook_url, n.email_senha = "https://exemplo.com/gancho", "senha-de-app"
+    return s
+
+
+def _igual_ao_de_antes(antes):
+    depois = carregar_settings()
+    for chave in ("num_workers", "intervalo_busca", "dry_run", "modo", "verificacao_previa", "abrir_dashboard_ao_iniciar"):
+        assert depois[chave] == antes[chave], chave
+    assert depois["notificacoes"] == antes["notificacoes"]
+
+
+def test_refazer_o_assistente_sem_mudar_nada_mantem_tudo_na_web(web):  # noqa: F811
+    e, _, c, _ = web
+    aceitar(c)
+    antes = _com_canais_ativos()
+    e.settings = carregar_settings()
+    e.sessao.notificacao.webhook_url, e.sessao.notificacao.email_senha = "https://exemplo.com/gancho", "senha-de-app"
+    r = c.get("/api/configuracao-inicial", headers=H)
+    assert "senha-de-app" not in r.text and r.json()["tem_email_senha"] is True and "atual" in r.json()["perfis"]
+    dados = r.json()["dados"]
+    assert c.post("/api/configuracao-inicial/validar", headers=H, json={"etapa": "notificacoes", "dados": dados["notificacoes"]}).json()["ok"]
+    assert "manter como está" in " ".join(c.post("/api/configuracao-inicial/resumo", headers=H, json=dados).json()["linhas"])
+    assert c.post("/api/assistente/finalizar", headers=H, json=dados).status_code == 200
+    _igual_ao_de_antes(antes)
+    assert e.sessao.notificacao.email_senha == "senha-de-app"
+
+
+def test_refazer_o_assistente_sem_mudar_nada_mantem_tudo_no_terminal(raiz_temporaria, monkeypatch):
+    from app.terminal import assistente_inicial as ai
+    antes = _com_canais_ativos()
+    monkeypatch.setattr(ai, "ler_escolha", lambda *a, **k: "p")
+    monkeypatch.setattr("builtins.input", lambda *a: "")
+    ai.configuracao_inicial()
+    _igual_ao_de_antes(antes)
+
+
+def test_configuracao_inicial_completa_pelo_terminal(raiz_temporaria, monkeypatch, capsys):
+    from app.core.config import carregar_disciplinas
+    from app.core.credentials import encerrar_sessao, obter_sessao
+    from app.terminal import assistente_inicial as ai
+    encerrar_sessao()
+    escolhas = iter(["p", "1", "3", "p",            # matrícula e CPF errado: não avança
+                     "3", "2", "4", "p",            # corrige o CPF e completa
+                     "1", "1", "3", "p",            # duas disciplinas e tira a segunda
+                     "1", "2", "2", "p",            # matrícula; desliga e religa o DRY RUN
+                     "1", "p", "1", "v", "p", "p", "p"])
+    textos = iter(["200012345", "123", "", "12345678909", "01/02/2003",
+                   "fga0211", "01", "673", "", "", "fga0211", "02", "673", "", ""] + [""] * 10)
+    monkeypatch.setattr(ai, "ler_escolha", lambda *a, **k: next(escolhas))
+    monkeypatch.setattr("builtins.input", lambda *a: next(textos))
+    monkeypatch.setattr(ai.getpass, "getpass", lambda *a: "segredo")
+    ai.configuracao_inicial()
+    s, saida = carregar_settings(), capsys.readouterr().out
+    assert s["assistente_concluido"] and s["modo"] == "matricula" and s["dry_run"] is True and s["num_workers"] == 4
+    assert s["notificacoes"]["windows_ativo"] is True and s["carregar_ultima_execucao"] is True
+    assert [d.chave() for d in carregar_disciplinas()] == ["FGA0211-01"] and obter_sessao().sigaa.cpf == "123.456.789-09"
+    assert "11 dígitos" in saida and "segredo" not in saida
+    encerrar_sessao()
+
+
+def test_graficos_do_historico_em_texto(raiz_temporaria, monkeypatch, capsys):
+    from app.core import historico
+    assert historico.texto_graficos() == "Nenhuma execução no período."
+    _semear_historico()
+    _no_menu(monkeypatch, ["g", "v"], [""] * 5)
+    menu.menu_historico()
+    saida = capsys.readouterr().out
+    assert "Vagas vistas e horas monitoradas por dia" in saida and "█" in saida and "Quando as vagas abriram" in saida
+
+
+def test_resumo_periodico_diz_o_que_mudou():
+    from app.core.alertas import texto_resumo_periodico, totais_resumo
+    snap = {"telemetria": {"requisicoes": 100, "vagas_vistas": 1, "erros": {}}, "alvos": [
+        {"chave": "FGA0211-01", "ativo": True, "vagas": 3}, {"chave": "MAT0025-02", "ativo": True, "vagas": 0}]}
+    antes = totais_resumo(snap)
+    assert "Desde o último" not in texto_resumo_periodico(snap)
+    snap["telemetria"] = {"requisicoes": 250, "vagas_vistas": 4, "erros": {"timeout": {"total": 2}}}
+    texto = texto_resumo_periodico(snap, anterior=antes)
+    assert "Desde o último resumo: 150 buscas, 3 vaga(s) vista(s), 2 erro(s)." in texto
+    assert "Com vaga na última leitura: FGA0211-01 (3)." in texto and "MAT0025" not in texto

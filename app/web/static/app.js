@@ -2218,19 +2218,7 @@
   // app/core/configuracao_inicial.py; aqui só se apresenta. Nada é salvo
   // antes de "Concluir" na revisão.
   const ETAPAS = ["Boas-vindas", "Credenciais", "Disciplinas", "Execução", "Notificações", "Painéis", "Revisão"];
-  const assistente = { etapa: 0, dados: null, presets: null };
-  function dadosIniciaisAssistente() {
-    const est = estadoApp.estado || {};
-    return {
-      credenciais: { usuario: "", senha: "", cpf: "", nascimento: "" },
-      disciplinas: [],
-      execucao: { modo: est.modo || "monitoramento", dry_run: true, preset: "leve", verificacao_previa: true },
-      notificacoes: { windows_ativo: false, webhook_ativo: false, webhook_formato: "discord", webhook_url: "",
-        email_ativo: false, email: { servidor: "", porta: 587, seguranca: "starttls", usuario: "", destinatario: "", remetente: "" },
-        email_senha: "", lembrar_segredos: false },
-      paineis: { carregar_ultima_execucao: false, abrir_dashboard_ao_iniciar: true },
-    };
-  }
+  const assistente = { etapa: 0, dados: null, presets: null, temSenha: false };
   function mostrarProblemas(problemas, avisos = []) {
     const caixa = limpar($("#assistente-erros"));
     caixa.hidden = !problemas.length && !avisos.length;
@@ -2339,7 +2327,7 @@
             h("button", { type: "button", class: "botao botao-fantasma botao-pequeno", "data-ajuda": "email" }, "Como configurar?")),
           n.email_ativo ? h("div", { class: "formulario" },
             h("div", { class: "grade-2 grade-compacta" }, campoA("Servidor SMTP (ex: smtp.gmail.com)", n.email, "servidor"), h("label", {}, "Segurança", seg)),
-            h("div", { class: "grade-2 grade-compacta" }, campoA("Usuário (seu e-mail)", n.email, "usuario"), campoA("Senha (Gmail/Outlook: senha de app)", n, "email_senha", { type: "password", autocomplete: "new-password" })),
+            h("div", { class: "grade-2 grade-compacta" }, campoA("Usuário (seu e-mail)", n.email, "usuario"), campoA("Senha (Gmail/Outlook: senha de app)", n, "email_senha", { type: "password", autocomplete: "new-password", placeholder: assistente.temSenha ? "em branco mantém a atual" : "" })),
             h("div", { class: "grade-2 grade-compacta" }, campoA("Enviar para", n.email, "destinatario"), campoA("Remetente (opcional)", n.email, "remetente"))) : null,
           n.webhook_ativo || n.email_ativo ? caixaA("Guardar a URL/senha neste computador (cifradas com a sua conta do Windows)", n, "lembrar_segredos") : null);
         break;
@@ -2394,8 +2382,9 @@
   }
   async function abrirAssistente() {
     assistente.etapa = 0;
-    assistente.dados = dadosIniciaisAssistente();
-    if (!assistente.presets) { try { assistente.presets = (await api("GET", "/api/avancado")).presets_carga; } catch (err) { assistente.presets = {}; } }
+    // Parte do que já está configurado: refazer o assistente não desliga nada sozinho.
+    let r; try { r = await api("GET", "/api/configuracao-inicial"); } catch (err) { mostrarErro(err); return; }
+    Object.assign(assistente, { dados: r.dados, presets: r.perfis, temSenha: r.tem_email_senha });
     mostrarProblemas([]);
     renderAssistente();
     const dlg = $("#dialogo-assistente");

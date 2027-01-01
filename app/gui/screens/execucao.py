@@ -90,9 +90,9 @@ class TelaExecucao(ttk.Frame):
 
         # Fase 6 (077): modo demonstração com SIGAA simulado.
         self.var_demo = tk.BooleanVar(value=False)
-        ttk.Checkbutton(corpo, text="🎓 Modo demonstração — SIGAA simulado neste computador, sem login e sem tocar no SIGAA "
-                                    "(sempre em DRY RUN; nada vai para o histórico)",
-                        variable=self.var_demo).pack(anchor="w", pady=(4, 0))
+        ttk.Checkbutton(corpo, text="🎓 Modo demonstração (SIGAA simulado neste computador)", variable=self.var_demo).pack(anchor="w", pady=(4, 0))
+        ttk.Label(corpo, text="Sem login e sem tocar no SIGAA. Sempre em DRY RUN, e nada vai para o histórico.",
+                  foreground=cor("#666"), wraplength=480, justify="left").pack(anchor="w", padx=(24, 0))
 
         acoes = ttk.Frame(corpo)
         acoes.pack(fill="x", pady=(10, 0))

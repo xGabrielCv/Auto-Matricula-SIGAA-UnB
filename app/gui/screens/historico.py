@@ -4,7 +4,7 @@ Tela de Histórico da GUI (Fase 3 — sugestões 061, 024, 049).
 Lista as execuções gravadas em data/historico.db com filtro de período e de
 disciplina, mostra o relatório da execução selecionada e exporta em CSV.
 Também compara duas execuções e aponta os horários em que as vagas mais surgem.
-Os gráficos ficam na Interface Web; aqui vai o essencial em texto e tabela.
+O botão Gráficos abre os mesmos da Interface Web.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from app.core import historico
 from app.core.relatorios import MOTIVOS_FIM, texto_relatorio
+from app.gui.responsive import aplicar_geometria_responsiva, tornar_rolavel
 from app.gui.tema import cor
 
 PERIODOS = {"7 dias": 7, "30 dias": 30, "90 dias": 90, "Tudo": None}
@@ -42,7 +43,7 @@ class TelaHistorico(ttk.Frame):
 
     def _construir(self):
         ttk.Label(self, text="Histórico de execuções", font=("Segoe UI", 14, "bold")).pack(anchor="w")
-        ttk.Label(self, text="Cada execução encerrada entra aqui automaticamente. Gráficos do histórico: Interface Web → Histórico.",
+        ttk.Label(self, text="Cada execução encerrada entra aqui automaticamente.",
                   foreground=cor("#666")).pack(anchor="w", pady=(0, 10))
 
         filtros = ttk.Frame(self)
@@ -62,7 +63,7 @@ class TelaHistorico(ttk.Frame):
 
         acoes = ttk.Frame(self)
         acoes.pack(fill="x", pady=(8, 0))
-        for texto, comando in (("⚖️ Comparar as duas selecionadas", self._comparar), ("🕒 Horários com mais vagas", self._horarios),
+        for texto, comando in (("📈 Gráficos", self._graficos), ("⚖️ Comparar selecionadas", self._comparar), ("🕒 Horários com mais vagas", self._horarios),
                                ("📊 Exportar execuções (CSV)", self._exportar), ("📊 Exportar vagas vistas (CSV)", self._exportar_vagas),
                                ("🧾 Ações registradas", self._acoes)):
             ttk.Button(acoes, text=texto, command=comando).pack(side="left", padx=(0, 6))
@@ -72,8 +73,8 @@ class TelaHistorico(ttk.Frame):
 
         colunas = ("inicio", "duracao", "modo", "fim", "buscas", "vagas", "erros")
         self.tree = ttk.Treeview(self, columns=colunas, show="headings", height=8, selectmode="extended")
-        for col, titulo, largura in [("inicio", "Início", 130), ("duracao", "Duração", 80), ("modo", "Modo", 150),
-                                     ("fim", "Fim", 100), ("buscas", "Buscas", 80), ("vagas", "Vagas vistas", 90), ("erros", "Erros", 60)]:
+        for col, titulo, largura in [("inicio", "Início", 130), ("duracao", "Duração", 80), ("modo", "Modo", 130),
+                                     ("fim", "Fim", 170), ("buscas", "Buscas", 80), ("vagas", "Vagas vistas", 90), ("erros", "Erros", 60)]:
             self.tree.heading(col, text=titulo)
             self.tree.column(col, width=largura, anchor="w" if col in ("inicio", "modo", "fim") else "center")
         self.tree.pack(fill="x")
@@ -107,7 +108,7 @@ class TelaHistorico(ttk.Frame):
         self.lbl_totais.config(text=(f"{len(execucoes)} execução(ões) · {horas:.1f} h monitoradas · "
                                      f"{sum(e['vagas_vistas'] or 0 for e in execucoes)} vaga(s) vista(s) · "
                                      f"{sum(e['matriculadas'] or 0 for e in execucoes)} matrícula(s)"))
-        self._escrever("Selecione uma execução para ver o relatório. Com Ctrl, selecione duas para comparar." if execucoes else
+        self._escrever("Selecione uma execução para ver o relatório.\nCom Ctrl, selecione duas para comparar." if execucoes else
                        "Nenhuma execução no período. Cada execução encerrada entra aqui automaticamente.")
 
     def _escrever(self, texto: str):
@@ -126,6 +127,33 @@ class TelaHistorico(ttk.Frame):
 
     def _comparar(self):
         self._escrever(historico.texto_comparar(list(self.tree.selection())))
+
+    def _graficos(self):
+        from app.gui import graficos
+        dias, disciplina = self._filtros()
+        por_dia = historico.resumo_por_dia(dias, disciplina)
+        janela = tk.Toplevel(self)
+        janela.title("Gráficos do histórico")
+        janela.transient(self.winfo_toplevel())
+        aplicar_geometria_responsiva(janela, largura_ideal=820, altura_ideal=640, largura_min=520, altura_min=420)
+        dica = "Passe o mouse para ver os valores."
+        lbl = ttk.Label(janela, text=dica, foreground=cor("#57606a"))
+        lbl.pack(side="bottom", anchor="w", padx=16, pady=8)
+        corpo = tornar_rolavel(janela)
+
+        def mostrar(texto):
+            lbl.config(text=texto or dica)
+
+        def titulo(texto):
+            ttk.Label(corpo, text=texto, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=16, pady=(12, 4))
+        rotulos = [f"{d['dia'][8:]}/{d['dia'][5:7]}" for d in por_dia]
+        titulo("Vagas vistas por dia")
+        graficos.barras(corpo, rotulos, [d["vagas_vistas"] for d in por_dia], "vaga(s)", mostrar).pack(fill="x", padx=16)
+        titulo("Horas monitoradas por dia")
+        graficos.barras(corpo, rotulos, [d["horas"] for d in por_dia], "h", mostrar).pack(fill="x", padx=16)
+        titulo("Quando as vagas abriram (cor mais forte = mais vagas)")
+        graficos.mapa_de_calor(corpo, historico.mapa_aberturas_de_vaga(dias, disciplina), mostrar).pack(fill="x", padx=16)
+        return janela
 
     def _horarios(self):
         from app.core.regras import descrever_janela

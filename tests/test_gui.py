@@ -519,3 +519,115 @@ def test_motivo_da_falha_de_rede_aparece_na_janela(app_gui, monkeypatch):
     conferir()
     app_gui.mainloop()  # só no laço real as respostas das threads chegam à tela
     assert erros == ["sem conexão com a SAA"]
+
+
+def test_graficos_e_assistente_refeito_na_gui(app_gui, monkeypatch, raiz_temporaria):
+    import app.gui.wizard_primeira_execucao as wiz
+    from app.core.config import carregar_settings
+    from tests.test_v8_interfaces import _com_canais_ativos, _igual_ao_de_antes, _semear_historico
+    monkeypatch.setattr(wiz.messagebox, "showinfo", lambda *a, **k: None)
+    _semear_historico()
+    for _ in range(2):  # com dados e, depois, com o período vazio
+        janela = app_gui._telas["historico"]._graficos()
+        janela.update()
+        telas = [w for w in _descendentes(janela) if w.winfo_class() == "Canvas" and w.cget("height") in ("130", "166")]
+        assert len(telas) == 3 and all(t.find_all() for t in telas)
+        janela.destroy()
+        from app.core import historico
+        historico.apagar_tudo()
+    antes = _com_canais_ativos()
+    app_gui.settings = carregar_settings()
+    w = wiz.AssistentePrimeiraExecucao(app_gui, app_gui)
+    for _ in range(7):
+        w._proximo()
+    _igual_ao_de_antes(antes)
+
+
+def _descendentes(w):
+    for filho in w.winfo_children():
+        yield filho
+        yield from _descendentes(filho)
+
+
+def _assentar(janela):
+    import time
+    for _ in range(3):
+        janela.update()
+        time.sleep(0.05)
+    janela.update()
+
+
+def test_nada_some_nem_e_cortado_na_janela_estreita(app_gui):
+    """Regressão: na largura mínima, botões inteiros ("Enviar teste", "Exportar CSV"...) sumiam da tela."""
+    import threading
+    from tkinter import ttk
+    # Um ajuste que realimenta o outro trava o update() para sempre; o teste precisa falhar, não pendurar.
+    vigia = threading.Timer(90, lambda: __import__("os")._exit(3))
+    vigia.daemon = True
+    vigia.start()
+    app_gui.deiconify()
+    problemas = []
+    for largura in (760, 1080):
+        app_gui.geometry(f"{largura}x600+10+10")
+        for nome, tela in app_gui._telas.items():
+            app_gui._mostrar(nome)
+            _assentar(app_gui)
+            abas = [(nb, i) for nb in _descendentes(tela) if isinstance(nb, ttk.Notebook) for i in range(nb.index("end"))]
+            for aba in abas or [None]:
+                if aba:
+                    aba[0].select(aba[1])
+                    _assentar(app_gui)
+                for w in _descendentes(tela):
+                    if w.winfo_class() not in ("TButton", "TCombobox", "TCheckbutton", "TRadiobutton", "TLabel"):
+                        continue
+                    if not w.winfo_viewable():
+                        sumiu = w.winfo_manager() == "pack" and w.master.winfo_viewable()
+                        problemas += [(largura, nome, "sumiu", str(w.cget("text"))[:40])] if sumiu and "text" in w.keys() else []
+                        continue
+                    limite = min(w.master.winfo_rootx() + w.master.winfo_width(), tela.winfo_rootx() + tela.winfo_width())
+                    if w.winfo_width() < w.winfo_reqwidth() - 1 or w.winfo_rootx() + w.winfo_width() > limite + 1:
+                        problemas.append((largura, nome, "cortado", str(w.cget("text"))[:40] if "text" in w.keys() else w.winfo_class()))
+    vigia.cancel()
+    assert not problemas
+
+
+def test_barra_volta_a_uma_linha_quando_alarga(app_gui):
+    app_gui.deiconify()
+    app_gui._mostrar("historico")
+    for largura, linhas in ((760, 2), (1500, 1), (760, 2)):
+        app_gui.geometry(f"{largura}x600+10+10")
+        _assentar(app_gui)
+        botoes = [w for w in _descendentes(app_gui._telas["historico"]) if w.winfo_class() == "TButton" and
+                  ("Gráficos" in w.cget("text") or "Ações" in w.cget("text"))]
+        assert len({b.winfo_rooty() for b in botoes}) == linhas
+
+
+def test_graficos_ao_vivo_na_gui(app_gui):
+    """Os gráficos do Dashboard abrem sem execução, recebem dados novos e param ao fechar."""
+    import time
+    agora = time.time()
+    dados = {"snap": None}
+
+    class Motor:
+        def snapshot(self):
+            return dados["snap"]
+    app_gui._motor = None
+    janela = app_gui._telas["dashboard"]._ver_graficos()
+    janela.update()
+    assert "Ainda não há dados." in [janela.buscas.itemcget(i, "text") for i in janela.buscas.find_all() if janela.buscas.type(i) == "text"]
+    dados["snap"] = {"fim": agora, "telemetria": {
+        "pontos": [{"t": agora - 30 + i, "req": i % 4, "p50": None if i == 10 else 200, "p95": 300, "erros": {"rede": 1}} for i in range(30)],
+        "vagas_series": {"FGA0211-01": [(agora - 20, 0), (agora - 10, 2)]},
+        "histograma": {"limites_ms": [100, 250], "contagens": [1, 5, 2]}}}
+    janela._obter = Motor().snapshot
+    janela.after_cancel(janela._after)
+    janela._atualizar()
+    janela.update()
+    linhas = [i for i in janela.resposta.find_all() if janela.resposta.type(i) == "line" and janela.resposta.itemcget(i, "width") == "2.0"]
+    assert len(linhas) == 3  # a mediana é interrompida onde não houve medida; o p95, não
+    assert janela._nomes == ["FGA0211-01"] and janela._contagens == [1, 5, 2]
+    janela.vagas.event_generate("<Motion>", x=janela.vagas.winfo_width() - 10, y=40)
+    janela.update()
+    assert "FGA0211-01 2 vaga(s)" in janela.lbl.cget("text")
+    janela.destroy()
+    assert janela._after is None

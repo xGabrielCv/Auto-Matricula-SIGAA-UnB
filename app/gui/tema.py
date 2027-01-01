@@ -92,28 +92,42 @@ def _aplicar_escuro(raiz) -> None:
     estilo = ttk.Style(raiz)
     estilo.theme_use("clam")  # o tema nativo do Windows ignora cores de fundo
     raiz.configure(background=FUNDO_ESCURO)
+    raiz.option_add("*Panedwindow.background", BORDA_ESCURA)
     comum = {"background": FUNDO_ESCURO, "foreground": TEXTO_ESCURO}
     for nome in ("TFrame", "TLabel", "TCheckbutton", "TRadiobutton", "TLabelframe", "TNotebook"):
         estilo.configure(nome, **comum)
     estilo.configure("TLabelframe.Label", background=FUNDO_ESCURO, foreground=TEXTO_ESCURO)
-    estilo.configure("TButton", background=SUPERFICIE_ESCURA, foreground=TEXTO_ESCURO, bordercolor=BORDA_ESCURA)
+    estilo.configure("TButton", background=SUPERFICIE_ESCURA, foreground=TEXTO_ESCURO, bordercolor=BORDA_ESCURA,
+                     lightcolor=SUPERFICIE_ESCURA, darkcolor=SUPERFICIE_ESCURA)
     estilo.map("TButton", background=[("active", SELECAO_ESCURA), ("disabled", FUNDO_ESCURO)],
                foreground=[("disabled", "#6b7588")])
     estilo.map("TCheckbutton", background=[("active", FUNDO_ESCURO)], foreground=[("disabled", "#6b7588")])
     estilo.map("TRadiobutton", background=[("active", FUNDO_ESCURO)])
+    for nome in ("TCheckbutton", "TRadiobutton"):
+        estilo.configure(nome, indicatorbackground=SUPERFICIE_ESCURA, indicatorforeground=TEXTO_ESCURO,
+                         upperbordercolor="#6b7588", lowerbordercolor="#6b7588")
+        estilo.map(nome, indicatorbackground=[("selected", "#3987e5")])
+    for nome in ("TLabelframe", "TNotebook", "TNotebook.Tab", "TSeparator"):
+        estilo.configure(nome, bordercolor=BORDA_ESCURA, lightcolor=BORDA_ESCURA, darkcolor=BORDA_ESCURA)
     for nome in ("TEntry", "TCombobox", "TSpinbox"):
         estilo.configure(nome, fieldbackground=SUPERFICIE_ESCURA, foreground=TEXTO_ESCURO, background=SUPERFICIE_ESCURA,
-                         insertcolor=TEXTO_ESCURO, bordercolor=BORDA_ESCURA)
+                         insertcolor=TEXTO_ESCURO, bordercolor=BORDA_ESCURA, lightcolor=SUPERFICIE_ESCURA,
+                         darkcolor=SUPERFICIE_ESCURA, arrowcolor=TEXTO_ESCURO)
     estilo.map("TCombobox", fieldbackground=[("readonly", SUPERFICIE_ESCURA)], foreground=[("readonly", TEXTO_ESCURO)])
     estilo.configure("Treeview", background=SUPERFICIE_ESCURA, fieldbackground=SUPERFICIE_ESCURA, foreground=TEXTO_ESCURO,
-                     bordercolor=BORDA_ESCURA)
+                     bordercolor=BORDA_ESCURA, lightcolor=BORDA_ESCURA, darkcolor=BORDA_ESCURA)
     estilo.map("Treeview", background=[("selected", SELECAO_ESCURA)], foreground=[("selected", TEXTO_ESCURO)])
-    estilo.configure("Treeview.Heading", background=BORDA_ESCURA, foreground=TEXTO_ESCURO)
+    estilo.configure("Treeview.Heading", background=BORDA_ESCURA, foreground=TEXTO_ESCURO, bordercolor=BORDA_ESCURA,
+                     lightcolor=BORDA_ESCURA, darkcolor=BORDA_ESCURA)
+    estilo.map("Treeview.Heading", background=[("active", SELECAO_ESCURA)])
     estilo.configure("TNotebook.Tab", background=SUPERFICIE_ESCURA, foreground=TEXTO_ESCURO)
     estilo.map("TNotebook.Tab", background=[("selected", SELECAO_ESCURA)])
     for nome in ("TScrollbar", "Vertical.TScrollbar", "Horizontal.TScrollbar"):
         estilo.configure(nome, background=BORDA_ESCURA, troughcolor=FUNDO_ESCURO, bordercolor=BORDA_ESCURA,
                          arrowcolor=TEXTO_ESCURO, lightcolor=BORDA_ESCURA, darkcolor=BORDA_ESCURA)
+        estilo.map(nome, background=[("disabled", FUNDO_ESCURO), ("active", "#3b4963")], arrowcolor=[("disabled", "#6b7588")])
+    estilo.configure("TPanedwindow", background=FUNDO_ESCURO)
+    estilo.configure("Sash", background=BORDA_ESCURA, bordercolor=BORDA_ESCURA, lightcolor=BORDA_ESCURA, darkcolor=BORDA_ESCURA)
     estilo.configure("Horizontal.TProgressbar", background="#6d9bff", troughcolor=SUPERFICIE_ESCURA)
     # Widgets tk "clássicos" (Text, Listbox, Canvas, janelas extras) criados daqui em diante.
     for padrao, valor in (("*Text.background", SUPERFICIE_ESCURA), ("*Text.foreground", TEXTO_ESCURO),

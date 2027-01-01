@@ -63,7 +63,7 @@ from typing import Any, Callable, Dict, List, Optional
 import httpx
 from bs4 import BeautifulSoup
 
-from app.core.alertas import AvaliadorAlertas, texto_resumo_periodico
+from app.core.alertas import AvaliadorAlertas, texto_resumo_periodico, totais_resumo
 from app.core.credentials import CredenciaisSigaa
 from app.core.eventos import BarramentoEventos, obter_barramento
 from app.core.protecao import (
@@ -1308,6 +1308,7 @@ class MotorMatricula:
     async def _supervisionar(self) -> None:
         """Sugestão 057 + 058/052: recria workers travados, avalia alertas e envia o resumo periódico."""
         proximo_resumo = time.time() + self.resumo_intervalo_horas * 3600 if self.resumo_intervalo_horas > 0 else None
+        totais_anteriores = None
         try:
             while not self.stop_event.is_set():
                 await asyncio.sleep(self.intervalo_supervisor)
@@ -1327,7 +1328,9 @@ class MotorMatricula:
                     self.log.warning(f"Avaliação de alertas falhou ({type(e).__name__}).", extra={"worker_id": "MAIN"})
                 if proximo_resumo and agora >= proximo_resumo and self.fase == "monitorando":
                     proximo_resumo = agora + self.resumo_intervalo_horas * 3600
-                    self.emitir("resumo_periodico", {"texto": texto_resumo_periodico(self.snapshot())})
+                    snap = self.snapshot()
+                    self.emitir("resumo_periodico", {"texto": texto_resumo_periodico(snap, anterior=totais_anteriores)})
+                    totais_anteriores = totais_resumo(snap)
         except asyncio.CancelledError:
             pass
 

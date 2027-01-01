@@ -214,6 +214,10 @@ def menu_principal():
     _avisar_encerramento_anterior()
     from app.core.distribuicao import verificar_ao_abrir
     verificar_ao_abrir(carregar_settings(), _guardar_versao_nova)
+    from app.core.configuracao_inicial import primeira_execucao
+    if interativo() and primeira_execucao(carregar_settings(), carregar_disciplinas()):
+        from app.terminal.assistente_inicial import configuracao_inicial
+        _sem_derrubar(configuracao_inicial)
     while True:
         cabecalho("")
         print(_resumo_atual())
@@ -630,6 +634,7 @@ def menu_configuracoes():
             opcao("[7] Voltar")
         else:
             cabecalho("Configurações — mais opções")
+            opcao("[20] Refazer a configuração inicial")
             opcao("[9] Perfis (cenários prontos)")
             opcao("[11] Exportar / importar configuração (backup, sem credenciais)")
             opcao("[12] Restaurar configurações padrão")
@@ -655,6 +660,9 @@ def menu_configuracoes():
             menu_opcoes("alertas", titulo="Alertas de problema")
         elif escolha == "17":
             menu_opcoes("historico", "aparencia", "atualizacoes", titulo="Histórico, painéis, aparência e versão nova")
+        elif escolha == "20":
+            from app.terminal.assistente_inicial import configuracao_inicial
+            configuracao_inicial()
         elif escolha == "18":
             menu_versoes_config()
         elif escolha == "19":
@@ -785,6 +793,33 @@ def menu_experimental():
                 pausar()
 
 
+def pedir_webhook(atual: str = "") -> tuple:
+    """(formato, url). ENTER mantém a URL que já estava em uso."""
+    from app.core.textos import TEXTO_AJUDA_WEBHOOK
+    formato = input("Formato [D]iscord, [S]lack ou [J]SON (ENTER = Discord): ").strip().lower()
+    manter = "; ENTER mantém a atual" if atual else ""
+    url = input(f"URL do webhook (https://…, fica só em memória{manter}; ? = como configurar): ").strip()
+    if url == "?":
+        print("\n" + TEXTO_AJUDA_WEBHOOK + "\n")
+        url = input("URL do webhook: ").strip()
+    return {"s": "slack", "j": "json"}.get(formato, "discord"), url or atual
+
+
+def pedir_email(atual: dict, senha_atual: str = "") -> tuple:
+    """(configuração SMTP, senha). ENTER mantém cada valor que já estava em uso."""
+    email = {**{"servidor": "", "porta": 587, "usuario": "", "destinatario": "", "seguranca": "starttls"}, **atual}
+    email["servidor"] = input(f"Servidor SMTP [{email['servidor']}]: ").strip() or email["servidor"]
+    seguranca = input("Segurança [1] STARTTLS (587) · [2] SSL (465) (ENTER = 1): ").strip()
+    email["seguranca"] = "ssl" if seguranca == "2" else "starttls"
+    email["porta"] = 465 if email["seguranca"] == "ssl" else 587
+    email["usuario"] = input(f"Usuário (seu e-mail) [{email['usuario']}]: ").strip() or email["usuario"]
+    email["destinatario"] = input(f"Enviar para [{email['destinatario'] or email['usuario']}]: ").strip() \
+        or email["destinatario"] or email["usuario"]
+    email["remetente"] = input("Remetente (opcional — ENTER usa o usuário): ").strip()
+    senha = getpass.getpass("Senha do e-mail (Gmail/Outlook: senha de app; fica só em memória): ")
+    return email, senha or senha_atual
+
+
 def menu_notificacoes():
     import asyncio as _asyncio
     from app.notifications.alarm import testar_alarme
@@ -849,14 +884,8 @@ def menu_notificacoes():
         elif escolha == "8":
             cfg["webhook_ativo"] = not cfg.get("webhook_ativo", False)
             if cfg["webhook_ativo"]:
-                formato = input("Formato [D]iscord, [S]lack ou [J]SON (ENTER = Discord): ").strip().lower()
-                cfg["webhook_formato"] = {"s": "slack", "j": "json"}.get(formato, "discord")
-                from app.core.textos import TEXTO_AJUDA_WEBHOOK
                 from app.core.validadores import problema_url_webhook
-                url = input("URL do webhook (https://…, fica só em memória; ? = como configurar): ").strip()
-                if url == "?":
-                    print("\n" + TEXTO_AJUDA_WEBHOOK + "\n")
-                    url = input("URL do webhook: ").strip()
+                cfg["webhook_formato"], url = pedir_webhook()
                 if problema_url_webhook(url):
                     print(f"❌ {problema_url_webhook(url)} Webhook desativado.")
                     cfg["webhook_ativo"] = False
@@ -866,17 +895,7 @@ def menu_notificacoes():
         elif escolha == "9":
             cfg["email_ativo"] = not cfg.get("email_ativo", False)
             if cfg["email_ativo"]:
-                email = {**{"servidor": "", "porta": 587, "usuario": "", "destinatario": "", "seguranca": "starttls"},
-                         **(cfg.get("email") or {})}
-                email["servidor"] = input(f"Servidor SMTP [{email['servidor']}]: ").strip() or email["servidor"]
-                seguranca = input("Segurança [1] STARTTLS (587) · [2] SSL (465) (ENTER = 1): ").strip()
-                email["seguranca"] = "ssl" if seguranca == "2" else "starttls"
-                email["porta"] = 465 if email["seguranca"] == "ssl" else 587
-                email["usuario"] = input(f"Usuário (seu e-mail) [{email['usuario']}]: ").strip() or email["usuario"]
-                email["destinatario"] = input(f"Enviar para [{email['destinatario'] or email['usuario']}]: ").strip() \
-                    or email["destinatario"] or email["usuario"]
-                email["remetente"] = input("Remetente (opcional — ENTER usa o usuário): ").strip()
-                senha = getpass.getpass("Senha do e-mail (Gmail/Outlook: senha de app; fica só em memória): ")
+                email, senha = pedir_email(cfg.get("email") or {})
                 from app.core.validadores import problemas_email_cfg
                 problemas = problemas_email_cfg(email, senha)
                 if problemas:
@@ -1417,6 +1436,7 @@ def menu_historico():
             opcao(f"[{i:>2}] {datetime.fromtimestamp(e['inicio']).strftime('%d/%m/%Y %H:%M')}  {minutos // 60}h{minutos % 60:02d}m  "
                   f"{modo:<14} {MOTIVOS_FIM.get(e['motivo_fim'], '—'):<46.46} buscas {e['requisicoes']:>6} · vagas {e['vagas_vistas']}")
         opcao("[F] Filtrar por disciplina e período")
+        opcao("[G] Gráficos por dia e por horário")
         opcao("[C] Comparar duas execuções")
         opcao("[H] Horários com mais vagas")
         opcao("[E] Exportar execuções em CSV")
@@ -1443,6 +1463,10 @@ def menu_historico():
             numeros = [int(n) for n in re.findall(r"[0-9]+", input("Números das duas execuções (ex: 1 3): "))]
             ids = [execucoes[n - 1]["id"] for n in numeros if 1 <= n <= len(execucoes)]
             print("\n" + historico.texto_comparar(ids))
+            pausar()
+        elif escolha == "g":
+            cabecalho("Gráficos do histórico")
+            print(historico.texto_graficos(dias, disciplina))
             pausar()
         elif escolha == "h":
             _horarios_com_mais_vagas(historico.janelas_provaveis(dias or 365, disciplina or ""))

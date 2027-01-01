@@ -55,7 +55,7 @@ def _rodape(motor, parando: bool):
         teclas = "[yellow]PAUSADO[/] · [bold]P[/] retomar  ·  [bold]Q[/] parar  ·  [bold]D[/] ver linhas de log"
     else:
         teclas = "[bold]P[/] pausar  ·  [bold]Q[/] parar  ·  [bold]D[/] ver linhas de log"
-    return Panel(f"{modo}   ·   execução {motor.execucao_id}   ·   {teclas}", style="dim")
+    return Panel(f"{modo}\n{teclas}  ·  execução {motor.execucao_id}", style="dim")
 
 
 def acompanhar_execucao(motor, entrada_interativa: Optional[bool] = None,
@@ -148,7 +148,7 @@ def _loop_painel(motor, executor, tailer, coletor, teclas, silenciar_console, es
             while executor.em_execucao():
                 for linha in tailer.read_new_lines():
                     coletor.processar_linha(linha, ao_vivo=True)
-                atualizar_layout(layout, coletor, _rodape(motor, esta_parando()), motor.snapshot() if tem_snapshot else None)
+                atualizar_layout(layout, coletor, _rodape(motor, esta_parando()), motor.snapshot() if tem_snapshot else None, console.size)
                 tecla = teclas.ler()
                 if tecla == "p":
                     alternar_pausa(motor, executor)

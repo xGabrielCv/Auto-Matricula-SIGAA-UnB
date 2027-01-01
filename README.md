@@ -8,12 +8,12 @@ Interface Web • GUI Tkinter • Terminal • Catálogo Automático • Planeja
 
 <br>
 
-[![Version](https://img.shields.io/badge/Version-8.1.0-0EA5E9?style=for-the-badge)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-8.2.0-0EA5E9?style=for-the-badge)](docs/CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge\&logo=python\&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge\&logo=windows\&logoColor=white)](#-requisitos)
 [![Web](https://img.shields.io/badge/Interface%20Web-recomendada-1D4ED8?style=for-the-badge)](#-interface-web)
 [![GUI](https://img.shields.io/badge/GUI-Tkinter-FFCA28?style=for-the-badge)](#-três-modos-de-uso)
-[![Tests](https://img.shields.io/badge/Tests-338%20passing-2EA44F?style=for-the-badge)](#-testes)
+[![Tests](https://img.shields.io/badge/Tests-352%20passing-2EA44F?style=for-the-badge)](#-testes)
 [![License](https://img.shields.io/badge/License-Open%20Source-blue?style=for-the-badge)](#-licença)
 
 </p>
@@ -110,7 +110,7 @@ Na primeira vez, um assistente leva você por cada etapa — e **só avança qua
 5. **Painéis** — se o dashboard abre ao iniciar e se a última execução deve ser carregada;
 6. **Revisão** — tudo o que foi escolhido, antes de salvar.
 
-Você pode **voltar** a qualquer etapa, **cancelar** ou escolher **“Configurar depois”**. O assistente não reaparece depois de concluído, mas pode ser aberto de novo em **Config. Avançadas → 🧭 Refazer a configuração inicial**.
+Você pode **voltar** a qualquer etapa, **cancelar** ou escolher **“Configurar depois”**. O assistente não reaparece depois de concluído, mas pode ser aberto de novo em **Config. Avançadas → 🧭 Refazer a configuração inicial**, e começa com o que já está configurado. Funciona igual na Web, na interface gráfica e no terminal.
 
 ### CPF e data de nascimento
 
@@ -308,7 +308,7 @@ pip install -r tools/requirements-dev.txt
 python -m pytest
 ```
 
-São **338 testes automatizados aprovados** (327 na suíte principal e 11 em navegador real), incluindo segurança transacional, concorrência, isolamento Demo/DRY RUN/Real, troca/retirada/trancamento em simulador, migração v6.x→v7.x, catálogo, otimizador de grade, calendário BR, benchmarks, avisos, Telegram, terminal e API Web. Os de navegador (`tests/test_web_e2e*.py`) usam o Playwright e são pulados quando ele não está instalado. Todos os testes usam um **SIGAA simulado**, sem rede real e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
+São **352 testes automatizados aprovados** (341 na suíte principal e 11 em navegador real), incluindo segurança transacional, concorrência, isolamento Demo/DRY RUN/Real, troca/retirada/trancamento em simulador, migração v6.x→v7.x, catálogo, otimizador de grade, calendário BR, benchmarks, avisos, Telegram, terminal e API Web. Os de navegador (`tests/test_web_e2e*.py`) usam o Playwright e são pulados quando ele não está instalado. Todos os testes usam um **SIGAA simulado**, sem rede real e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
 
 > [!CAUTION]
 > Os testes automatizados **não substituem uma operação real no SIGAA**: login e matrícula com uma conta real e o uso numa janela real de matrícula não fazem parte deles.
@@ -417,7 +417,7 @@ Ao relatar um problema, inclua a versão, o modo usado (Web, GUI ou terminal), a
     <td width="240" align="center"><a href="https://github.com/PedroDP1804"><img src="https://github.com/PedroDP1804.png?size=96" width="56" height="56" alt="Avatar de PedroDP1804"><br><strong>@PedroDP1804</strong></a><br><a href="https://github.com/PedroDP1804/bruma">bruma</a></td>
     <td width="240" align="center"><a href="https://github.com/gdantas04"><img src="https://github.com/gdantas04.png?size=96" width="56" height="56" alt="Avatar de gdantas04"><br><strong>@gdantas04</strong></a><br><a href="https://github.com/gdantas04/Matricula-Automatica">Matricula-Automatica</a></td>
     <td width="240" align="center"><a href="https://github.com/romuloreisdev"><img src="https://github.com/romuloreisdev.png?size=96" width="56" height="56" alt="Avatar de romuloreisdev"><br><strong>@romuloreisdev</strong></a><br><a href="https://github.com/romuloreisdev/bot-matricula-sigaa">bot-matricula-sigaa</a></td>
-    <td width="240" align="center"><a href="https://github.com/RafaBonach"><img src="https://github.com/RafaBonach.png?size=96" width="56" height="56" alt="Avatar de RafaBonach"><br><strong>@RafaBonach</strong></a><br><a href="https://github.com/RafaBonach/bot-matricula-sigaa">bot-matricula-sigaa</a> <sub>(fork)</sub></td>
+    <td width="240" align="center"><a href="https://github.com/angelisa-wang"><img src="https://github.com/angelisa-wang.png?size=96" width="56" height="56" alt="Avatar de angelisa-wang"><br><strong>@angelisa-wang</strong></a><br><a href="https://github.com/angelisa-wang/class-seat-notifier">class-seat-notifier</a></td>
   </tr>
   <tr>
     <td width="240" align="center"><a href="https://github.com/IgorJustino"><img src="https://github.com/IgorJustino.png?size=96" width="56" height="56" alt="Avatar de IgorJustino"><br><strong>@IgorJustino</strong></a><br><a href="https://github.com/IgorJustino/Auto-Matricula-SIGAA-UnB">Auto-Matricula-SIGAA-UnB</a> <sub>(fork)</sub></td>
@@ -429,8 +429,8 @@ Ao relatar um problema, inclua a versão, o modo usado (Web, GUI ou terminal), a
   <tr>
     <td width="240" align="center"><a href="https://github.com/Arthur061"><img src="https://github.com/Arthur061.png?size=96" width="56" height="56" alt="Avatar de Arthur061"><br><strong>@Arthur061</strong></a><br><a href="https://github.com/Arthur061/sigaa-bot.v2">sigaa-bot.v2</a></td>
     <td width="240" align="center"><a href="https://github.com/Leanddro13"><img src="https://github.com/Leanddro13.png?size=96" width="56" height="56" alt="Avatar de Leanddro13"><br><strong>@Leanddro13</strong></a><br><a href="https://github.com/Leanddro13/vaga-extraordinaria">vaga-extraordinaria</a></td>
-    <td width="240" align="center"><a href="https://github.com/marcusmartinss"><img src="https://github.com/marcusmartinss.png?size=96" width="56" height="56" alt="Avatar de marcusmartinss"><br><strong>@marcusmartinss</strong></a><br><a href="https://github.com/marcusmartinss/vaga-extraordinaria">vaga-extraordinaria</a> <sub>(fork)</sub></td>
-    <td width="240" align="center"><a href="https://github.com/yanrdgs-dev"><img src="https://github.com/yanrdgs-dev.png?size=96" width="56" height="56" alt="Avatar de yanrdgs-dev"><br><strong>@yanrdgs-dev</strong></a><br><a href="https://github.com/yanrdgs-dev/vaga-extraordinaria">vaga-extraordinaria</a> <sub>(fork)</sub></td>
+    <td width="240" align="center"><a href="https://github.com/fkandefer"><img src="https://github.com/fkandefer.png?size=96" width="56" height="56" alt="Avatar de fkandefer"><br><strong>@fkandefer</strong></a><br><a href="https://github.com/fkandefer/usos-registration-bot">usos-registration-bot</a></td>
+    <td width="240" align="center"><a href="https://github.com/sigaacaiucaiuUFG"><img src="https://github.com/sigaacaiucaiuUFG.png?size=96" width="56" height="56" alt="Avatar de sigaacaiucaiuUFG"><br><strong>@sigaacaiucaiuUFG</strong></a><br><a href="https://github.com/sigaacaiucaiuUFG/SigaaCaiuCaiu">SigaaCaiuCaiu</a></td>
     <td width="240" align="center"><a href="https://github.com/ciriatico"><img src="https://github.com/ciriatico.png?size=96" width="56" height="56" alt="Avatar de ciriatico"><br><strong>@ciriatico</strong></a><br><a href="https://github.com/ciriatico/EasySIGAA">EasySIGAA</a> · <a href="https://github.com/ciriatico/SIGAA-UnB-Scraper">SIGAA-UnB-Scraper</a></td>
   </tr>
   <tr>
@@ -456,7 +456,7 @@ Ao relatar um problema, inclua a versão, o modo usado (Web, GUI ou terminal), a
   </tr>
   <tr>
     <td width="240" align="center"><a href="https://github.com/UFRBuild"><img src="https://github.com/UFRBuild.png?size=96" width="56" height="56" alt="Avatar de UFRBuild"><br><strong>@UFRBuild</strong></a><br><a href="https://github.com/UFRBuild/SIGAAGrid">SIGAAGrid</a></td>
-    <td width="240" align="center"><a href="https://github.com/RecodeJr"><img src="https://github.com/RecodeJr.png?size=96" width="56" height="56" alt="Avatar de RecodeJr"><br><strong>@RecodeJr</strong></a><br><a href="https://github.com/RecodeJr/SIGAAGrid">SIGAAGrid</a> <sub>(fork)</sub></td>
+    <td width="240" align="center"><a href="https://github.com/sr-bauducco"><img src="https://github.com/sr-bauducco.png?size=96" width="56" height="56" alt="Avatar de sr-bauducco"><br><strong>@sr-bauducco</strong></a><br><a href="https://github.com/sr-bauducco/SigaaWatch">SigaaWatch</a></td>
     <td width="240" align="center"><a href="https://github.com/chances190"><img src="https://github.com/chances190.png?size=96" width="56" height="56" alt="Avatar de chances190"><br><strong>@chances190</strong></a><br><a href="https://github.com/chances190/planner-matricula-cin">planner-matricula-cin</a></td>
     <td width="240" align="center"><a href="https://github.com/IanfvBR"><img src="https://github.com/IanfvBR.png?size=96" width="56" height="56" alt="Avatar de IanfvBR"><br><strong>@IanfvBR</strong></a><br><a href="https://github.com/IanfvBR/SIGAA-sinalizador-de-conflitos">SIGAA-sinalizador-de-conflitos</a></td>
     <td width="240" align="center"><a href="https://github.com/RubsNeto"><img src="https://github.com/RubsNeto.png?size=96" width="56" height="56" alt="Avatar de RubsNeto"><br><strong>@RubsNeto</strong></a><br><a href="https://github.com/RubsNeto/SigaaUI">SigaaUI</a></td>

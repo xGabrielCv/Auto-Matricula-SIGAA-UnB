@@ -1480,6 +1480,7 @@ class EstadoWeb(EstadoV7Mixin):
                 self.settings = ci.dispensar(self.settings)
                 self.primeira_execucao = False
                 return {"ok": True, "mensagem": "Tudo bem — reabra o assistente quando quiser em Config. Avançadas."}
+            dados = {**dados, "notificacoes": self._com_senha_guardada(dados.get("notificacoes"))}
             settings, disciplinas, problemas = ci.aplicar(dados, self.settings, self.disciplinas, self.sessao)
             if problemas:
                 raise ErroApi(400, "Revise antes de concluir:", problemas=problemas)
@@ -1492,12 +1493,27 @@ class EstadoWeb(EstadoV7Mixin):
         etapa = str(dados.get("etapa", ""))
         pendentes = dados.get("pendentes") if isinstance(dados.get("pendentes"), list) else []
         pendentes = [ci.disciplina_de_dados(d)[0] for d in pendentes if isinstance(d, dict)]
-        r = ci.validar_etapa(etapa, dados.get("dados") if isinstance(dados.get("dados"), dict) else {}, self.disciplinas + pendentes)
+        parte = dados.get("dados") if isinstance(dados.get("dados"), dict) else {}
+        r = ci.validar_etapa(etapa, self._com_senha_guardada(parte) if etapa == "notificacoes" else parte, self.disciplinas + pendentes)
         return {"ok": not r["problemas"], **r}
 
     def resumo_assistente(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         from app.core import configuracao_inicial as ci
-        return {"linhas": ci.resumo(dados)}
+        return {"linhas": ci.resumo(dados, self.settings)}
+
+    def dados_assistente(self) -> Dict[str, Any]:
+        """Ponto de partida do assistente. A senha do e-mail não vai para a página: só se ela já existe."""
+        from app.core import configuracao_inicial as ci
+        dados = ci.dados_iniciais(self.settings, self.disciplinas, self.sessao)
+        tem_senha = bool(dados["notificacoes"].pop("email_senha"))
+        return {"dados": {**dados, "notificacoes": {**dados["notificacoes"], "email_senha": ""}}, "perfis": ci.perfis(self.settings),
+                "tem_email_senha": tem_senha}
+
+    def _com_senha_guardada(self, notif: Any) -> Any:
+        """Campo em branco com e-mail já configurado significa "a mesma senha de antes"."""
+        if isinstance(notif, dict) and not notif.get("email_senha"):
+            return {**notif, "email_senha": self.sessao.notificacao.email_senha}
+        return notif
 
     # ── Encerramento ─────────────────────────────────────────────────────
 

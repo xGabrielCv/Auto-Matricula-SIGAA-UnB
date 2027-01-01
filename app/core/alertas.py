@@ -159,8 +159,15 @@ class AvaliadorAlertas:
         return {"ativos": [dict(a) for a in self.ativos.values()], "historico": [dict(h) for h in self.historico[-20:]]}
 
 
-def texto_resumo_periodico(snap: Dict[str, Any], final: bool = False) -> str:
-    """Resumo curto para Telegram/ntfy (052): diz se está tudo bem, sem jargão."""
+def totais_resumo(snap: Dict[str, Any]) -> Dict[str, int]:
+    tel = snap.get("telemetria") or {}
+    return {"buscas": tel.get("requisicoes", 0), "vaga(s) vista(s)": tel.get("vagas_vistas", 0),
+            "erro(s)": sum(v.get("total", 0) for v in (tel.get("erros") or {}).values())}
+
+
+def texto_resumo_periodico(snap: Dict[str, Any], final: bool = False, anterior: Optional[Dict[str, int]] = None) -> str:
+    """Resumo curto para Telegram/ntfy (052): diz se está tudo bem, sem jargão.
+    Com `anterior` (totais do último resumo), conta também o que mudou desde então."""
     tel = snap.get("telemetria") or {}
     cont = snap.get("contadores") or {}
     inicio = snap.get("inicio") or time.time()
@@ -170,7 +177,12 @@ def texto_resumo_periodico(snap: Dict[str, Any], final: bool = False) -> str:
     ativos = sum(1 for a in snap.get("alvos", []) if a.get("ativo"))
     lat = (tel.get("latencia") or {}).get("recente")
     estado = "⚠️ Atenção: " + "; ".join(alertas) if alertas else ("⏸️ Pausado" if snap.get("pausado") else "✅ Tudo ok")
+    desde = ""
+    if anterior is not None:
+        desde = " Desde o último resumo: " + ", ".join(f"{v - anterior.get(k, 0)} {k}" for k, v in totais_resumo(snap).items()) + "."
+    com_vaga = [f"{a.get('chave')} ({a['vagas']})" for a in snap.get("alvos", []) if a.get("ativo") and (a.get("vagas") or 0) > 0]
+    abertas = f" Com vaga na última leitura: {', '.join(com_vaga[:8])}." if com_vaga and not final else ""
     cabecalho = "📋 Execução encerrada" if final else "📋 Resumo periódico"
     return (f"{cabecalho} ({horas:.1f} h): {estado}. {tel.get('requisicoes', 0)} buscas, "
             f"{tel.get('vagas_vistas', 0)} vaga(s) vista(s), {cont.get('tentativas', 0)} tentativa(s), {erros} erro(s)"
-            + (f", resposta média {lat / 1000:.1f} s" if lat else "") + f". Disciplinas ativas: {ativos}.")
+            + (f", resposta média {lat / 1000:.1f} s" if lat else "") + f". Disciplinas ativas: {ativos}." + desde + abertas)

@@ -178,6 +178,13 @@ def sparklines(pontos: List[Dict[str, Any]], n: int = 60) -> Dict[str, List]:
     return {"rps": [p["req"] for p in ultimos], "p50": [p["p50"] for p in ultimos]}
 
 
+def tendencia_em_texto(valores: List[Optional[float]], largura: int = 60) -> str:
+    """Mini gráfico em blocos para o terminal; instante sem medida vira espaço."""
+    valores = list(valores)[-largura:]
+    maior = max((v for v in valores if v is not None), default=0)
+    return "".join(" " if v is None else "▁▂▃▄▅▆▇█"[min(7, int(8 * v / maior))] if maior else "▁" for v in valores)
+
+
 def tempo_relativo(ts: Optional[float], agora: Optional[float] = None) -> str:
     if not ts:
         return "—"

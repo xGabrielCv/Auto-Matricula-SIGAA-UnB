@@ -39,7 +39,7 @@ from app.gui.screens.sobre import TelaSobre
 from app.gui.screens.v7_telas import TelaCatalogo, TelaDesempenho, TelaMinhaMatricula, TelaPlanejamento
 from app.gui.barra_status import BarraStatus
 from app.gui.disclaimer_dialog import DialogoAvisoLegal
-from app.gui.responsive import aplicar_geometria_responsiva, na_tela
+from app.gui.responsive import aplicar_geometria_responsiva, barras_quebram_linha, na_tela
 from app.gui.tema import cor
 
 
@@ -53,8 +53,9 @@ class SniperApp(tk.Tk):
         # Agora o tamanho é calculado a partir da resolução real da tela,
         # nunca ultrapassando 90% dela, e cada tela internamente também é
         # rolável (ver app/gui/responsive.py) como segunda camada de segurança.
-        aplicar_geometria_responsiva(self, largura_ideal=1080, altura_ideal=740, largura_min=760, altura_min=560)
-        _tema.preparar(self)  # tema claro/escuro e escala de fonte (Fase 6, 010)
+        barras_quebram_linha(self)
+        escala = max(1.0, _tema.preparar(self)["escala_fonte"] / 100)  # tema claro/escuro e escala de fonte (Fase 6, 010)
+        aplicar_geometria_responsiva(self, largura_ideal=int(1080 * escala), altura_ideal=740, largura_min=int(760 * escala), altura_min=560)
         self.aceitou_aviso_legal = True
 
         # Aviso legal obrigatório em TODA execução (seção 94.8) — mostrado
@@ -113,7 +114,8 @@ class SniperApp(tk.Tk):
 
     def _talvez_mostrar_assistente_primeira_execucao(self):
         """Seção 74 — só na primeira vez (nenhuma configuração salva ainda)."""
-        from app.gui.wizard_primeira_execucao import AssistentePrimeiraExecucao, primeira_execucao
+        from app.gui.wizard_primeira_execucao import AssistentePrimeiraExecucao
+        from app.core.configuracao_inicial import primeira_execucao
         if primeira_execucao(self.settings, self.disciplinas):
             AssistentePrimeiraExecucao(self, self)
 

@@ -87,11 +87,13 @@ class TelaDashboard(ttk.Frame):
         topo.pack(fill="x")
         ttk.Label(topo, text="Dashboard ao vivo", font=("Segoe UI", 14, "bold")).pack(side="left")
         ttk.Button(topo, text="📜 Ver logs", command=lambda: self.app._mostrar("logs")).pack(side="right", padx=(0, 10))
-        self.btn_resumo = ttk.Button(topo, text="📋 Resumo da execução", command=self._ver_resumo)
+        self.btn_resumo = ttk.Button(topo, text="📋 Resumo da execução", command=self._ver_resumo, state="disabled")
+        self.btn_resumo.pack(side="right", padx=(0, 10))
+        ttk.Button(topo, text="📈 Gráficos", command=self._ver_graficos).pack(side="right", padx=(0, 10))
         self.lbl_saude = ttk.Label(topo, text="—", font=("Segoe UI", 10, "bold"))
         self.lbl_saude.pack(side="right", padx=(0, 10))
 
-        # Fase da execução (sugestão 086) e nota sobre os gráficos (só na Web).
+        # Fase da execução (sugestão 086).
         self.lbl_fase = ttk.Label(corpo, text="", foreground=cor("#57606a"))
         self.lbl_fase.pack(anchor="w", pady=(4, 0))
         self.barra_fase = ttk.Progressbar(corpo, mode="determinate", maximum=100)
@@ -156,8 +158,6 @@ class TelaDashboard(ttk.Frame):
         self.lbl_acao_erro = ttk.Label(erros_tipo, text="Selecione um tipo para ver o que fazer.", foreground=cor("#57606a"),
                                        wraplength=380, justify="left")
         self.lbl_acao_erro.pack(anchor="w", pady=(4, 0))
-        ttk.Label(corpo, text="Gráficos (tempo de resposta, buscas por segundo, vagas no tempo, erros por tipo) estão na "
-                              "Interface Web → Dashboard → Gráficos.", foreground=cor("#57606a")).pack(anchor="w", pady=(6, 0))
 
         cabecalho_workers = ttk.Frame(corpo)
         cabecalho_workers.pack(fill="x", pady=(10, 4))
@@ -183,7 +183,7 @@ class TelaDashboard(ttk.Frame):
         vagas_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.txt_vagas = tk.Text(vagas_frame, height=6, wrap="word", state="disabled")
         self.txt_vagas.pack(fill="both", expand=True)
-        ttk.Button(vagas_frame, text="📈 Ver histórico por disciplina", command=self._ver_historico_vagas).pack(anchor="w", pady=(4, 0))
+        ttk.Button(vagas_frame, text="📈 Histórico", command=self._ver_historico_vagas).pack(anchor="w", pady=(4, 0))
 
         erros_frame = ttk.LabelFrame(base, text="Erros recentes", padding=8)
         erros_frame.grid(row=0, column=1, sticky="nsew")
@@ -201,6 +201,14 @@ class TelaDashboard(ttk.Frame):
             return
         self._atualizar()
         self._after_id = self.after(500, self._agendar_atualizacao)
+
+    def _ver_graficos(self):
+        from app.gui.graficos import JanelaAoVivo
+
+        def snapshot():
+            motor = getattr(self.app, "_motor", None)
+            return motor.snapshot() if motor is not None and hasattr(motor, "snapshot") else None
+        return JanelaAoVivo(self, snapshot)
 
     def _atualizar(self):
         for linha in self.tailer.read_new_lines():
@@ -261,11 +269,7 @@ class TelaDashboard(ttk.Frame):
                 self.barra_fase.pack(fill="x", pady=(2, 0), after=self.lbl_fase)
         elif self.barra_fase.winfo_ismapped():
             self.barra_fase.pack_forget()
-        if getattr(motor, "resumo", None):
-            if not self.btn_resumo.winfo_ismapped():
-                self.btn_resumo.pack(side="right", padx=(0, 10))
-        elif self.btn_resumo.winfo_ismapped():
-            self.btn_resumo.pack_forget()
+        self.btn_resumo.config(state="normal" if getattr(motor, "resumo", None) else "disabled")
 
         self.tree_alvos.delete(*self.tree_alvos.get_children())
         if snap:

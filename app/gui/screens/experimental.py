@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from app.experimental import Experimento, listar_experimentos
-from app.gui.responsive import na_tela
+from app.gui.responsive import na_tela, tornar_rolavel
 from app.gui.tema import cor
 
 
@@ -34,15 +34,7 @@ class TelaExperimental(ttk.Frame):
             ),
         ).pack(anchor="w", pady=(4, 0))
 
-        canvas = tk.Canvas(self, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        self.frame_lista = ttk.Frame(canvas)
-        self.frame_lista.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=self.frame_lista, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-
+        self.frame_lista = tornar_rolavel(self)
         for exp in listar_experimentos():
             self._card_experimento(exp)
 
