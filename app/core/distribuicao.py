@@ -11,9 +11,10 @@ Integridade do executável e aviso de novas versões (Fase 7 — sugestões 069 
 from __future__ import annotations
 
 import hashlib
+import threading
 import re
 import sys
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 from urllib.parse import urlsplit
 
 from app.versao import URL_REPOSITORIO, VERSAO_APP
@@ -50,6 +51,18 @@ def _versao_tupla(texto: str) -> tuple:
 def url_api_ultima_versao() -> str:
     caminho = urlsplit(URL_REPOSITORIO).path.strip("/")
     return f"https://api.github.com/repos/{caminho}/releases/latest"
+
+
+def verificar_ao_abrir(settings: Dict[str, Any], avisar: Callable[[Dict[str, Any]], None]) -> None:
+    """Com a opção ligada, consulta em segundo plano e chama `avisar` só se houver versão nova."""
+    if not (settings.get("atualizacoes") or {}).get("verificar_ao_abrir"):
+        return
+
+    def alvo() -> None:
+        r = verificar_atualizacao()
+        if r.get("nova"):
+            avisar(r)
+    threading.Thread(target=alvo, name="VerificaVersao", daemon=True).start()
 
 
 def verificar_atualizacao(cliente: Any = None, timeout: float = 8.0) -> Dict[str, Any]:

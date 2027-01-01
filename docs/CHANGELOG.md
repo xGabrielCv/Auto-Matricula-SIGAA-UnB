@@ -2,6 +2,20 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [8.1.0] — 2026-12-31
+
+### ✨ Mesmas funções nos três modos
+- **Terminal**: início agendado, endereços do SIGAA (com teste), detalhe do log, volta a uma versão anterior das configurações, disciplinas e preferências dos planos, exportação e importação de planos, benchmarks longos.
+- **Interface gráfica**: opções da Interface Web, preferências completas do plano (professores, horários, turmas e turnos).
+- **Interface gráfica e terminal**: comparar duas execuções, horários com mais vagas (com um clique para usar como janela diária), exportar as vagas vistas e apagar benchmarks. O terminal também filtra e apaga o histórico.
+- **Verificar versão nova ao abrir** passa a funcionar nos três modos; antes só a Web verificava.
+
+### 🐛 Correções
+- Na interface gráfica, o motivo de uma falha de rede no catálogo, na Minha Matrícula, nas operações e no calendário não aparecia.
+- Caracteres como "²" num campo numérico não causam mais erro.
+- A API da Web responde com uma mensagem clara a dados do tipo errado, em vez de "erro interno".
+- Removidas da configuração opções que nenhum código usava.
+
 ## [8.0.2] — 2026-12-31
 
 ### 🐛 Correções

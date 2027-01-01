@@ -254,10 +254,11 @@ def test_historico_pelo_terminal(tmp_path):
 def test_termino_e_janela_pelo_terminal(tmp_path):
     p = Programa(str(tmp_path))
     p.esperar(r"Aceito todos os termos")
-    # Configurações → [8] → término, janela sim 08:00–18:00 seg-sex, relógio sim, verificação ENTER → pausa → voltar → sair
-    p.enviar("1\n4\n8\n31/12/2030 23:00:00\ns\n08:00\n18:00\nseg,ter,qua,qui,sex\ns\n\n\n7\n6\n")
+    # Configurações → [8] → início, término, janela sim 08:00–18:00 seg-sex, relógio sim, verificação ENTER → pausa → voltar → sair
+    p.enviar("1\n4\n8\n30/12/2030 07:00:00\n31/12/2030 23:00:00\ns\n08:00\n18:00\nseg,ter,qua,qui,sex\ns\n\n\n7\n6\n")
     assert p.finalizar() == 0
     s = _settings(tmp_path)
+    assert s["agendar_inicio"] == "30/12/2030 07:00:00"
     assert s["agendar_fim"] == "31/12/2030 23:00:00" and s["agendamento_relogio_sigaa"] is True
     assert s["janela"] == {"ativa": True, "inicio": "08:00", "fim": "18:00", "dias": [0, 1, 2, 3, 4]}
     assert "das 08:00 às 18:00" in p.texto()
@@ -310,8 +311,8 @@ def test_paridade_do_terminal_editar_exportar_web(tmp_path):
     p = Programa(str(tmp_path))
     p.esperar(r"Aceito todos os termos")
     # Configurações → Disciplinas → [7] editar a 1 (turma 02, resto ENTER) → pausa → [5] continuar
-    # → [13] Web/logs (porta 9001, resto ENTER) → pausa → [11] exportar [1] → pausa → [7] voltar → sair
-    p.enviar("1\n4\n2\n7\n1\n\n02\n\n\n\n\n5\n13\n\n9001\n\n\n\n\n\n\n11\n1\n\n7\n6\n")
+    # → [13] Web e logs → [3] porta 9001 → V → [11] exportar [1] → pausa → [7] voltar → sair
+    p.enviar("1\n4\n2\n7\n1\n\n02\n\n\n\n\n5\n13\n3\n9001\nv\n11\n1\n\n7\n6\n")
     assert p.finalizar() == 0
     assert json.loads((tmp_path / "config" / "disciplinas.json").read_text(encoding="utf-8"))[0]["turma"] == "02"
     assert _settings(tmp_path)["web"]["porta"] == 9001

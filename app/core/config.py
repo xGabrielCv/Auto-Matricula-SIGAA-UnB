@@ -123,20 +123,11 @@ PADROES_SETTINGS: Dict[str, Any] = {
             # da memória e exigir o link de novo. 0 = nunca expira.
             "expirar_inatividade_min": 0},
     # v7.0 — novas áreas (mantidas no topo para preservar compatibilidade com v6.x):
-    "catalogo": {"ttl_horas": 24, "semestre_alvo": "", "apenas_fontes_publicas": True},
+    "catalogo": {"ttl_horas": 24},
     "academico": {
         "habilitar_trancamento_experimental": False,
-        "confirmacao_dupla_obrigatoria": True,
         "modo_simulacao_operacoes": True,
     },
-    "planejador": {
-        "max_creditos": 32,
-        "minimizar_dias": True,
-        "minimizar_janelas": True,
-        "respeitar_prerequisitos": True,
-    },
-    "calendario": {"fonte_saa": True, "notificar_mudancas": True},
-    "desempenho": {"dias_retencao_benchmarks": 90, "coletar_recursos_ao_vivo": True},
 }
 
 
@@ -320,7 +311,7 @@ def validar_disciplinas(disciplinas: List["Disciplina"]) -> List[str]:
     for d in ativas:
         if not d.codigo or not d.turma:
             problemas.append(f"Disciplina incompleta: código={d.codigo!r}, turma={d.turma!r}.")
-        elif not d.turma.isdigit():
+        elif not d.turma.isdecimal():
             problemas.append(f"Disciplina {d.codigo}-{d.turma}: a turma deve ter só números (ex: 01) — do jeito atual ela nunca seria encontrada.")
         if not d.departamento or d.departamento <= 0:
             problemas.append(f"Disciplina {d.codigo}-{d.turma} está sem um departamento válido.")
@@ -404,7 +395,7 @@ def analisar_disciplina(
         erros.append("Preencha código da disciplina, turma, e selecione (ou digite) um departamento válido.")
         return erros, avisos
 
-    if not nova.turma.isdigit():
+    if not nova.turma.isdecimal():
         erros.append(
             f"Turma {nova.turma!r} inválida: use só os números da turma, como aparecem na lista do SIGAA "
             "(ex: 01). O programa localiza a turma pelo número, então letras fariam ela nunca ser encontrada."
@@ -455,7 +446,7 @@ def interpretar_lote(texto: str, existentes: List[Disciplina]) -> List[Dict[str,
         item: Dict[str, Any] = {"linha": numero, "texto": linha, "disciplina": None, "erros": [], "avisos": []}
         if len(partes) < 3:
             item["erros"].append("Formato esperado: CÓDIGO TURMA DEPARTAMENTO (ex: FGA0211 01 673).")
-        elif not partes[2].isdigit():
+        elif not partes[2].isdecimal():
             item["erros"].append(f"Departamento {partes[2]!r} deve ser o número (código) do departamento.")
         else:
             nova = Disciplina(codigo=partes[0].upper(), turma=partes[1], departamento=int(partes[2]),

@@ -305,7 +305,7 @@ def extrair_departamentos(html: str) -> List[Tuple[int, str]]:
     for opcao in campo.find_all("option"):
         valor = str(opcao.get("value") or "").strip()
         nome = " ".join(opcao.get_text().split())
-        if valor.isdigit() and int(valor) > 0 and nome:
+        if valor.isdecimal() and int(valor) > 0 and nome:
             lista.append((int(valor), nome))
     return lista
 
@@ -361,7 +361,7 @@ def buscar_departamentos(termo: str) -> List[Departamento]:
     termo = termo.strip()
     if not termo:
         return listar_departamentos()
-    if termo.isdigit():
+    if termo.isdecimal():
         alvo = int(termo)
         exatos = [d for d in listar_departamentos() if d.codigo == alvo]
         if exatos:

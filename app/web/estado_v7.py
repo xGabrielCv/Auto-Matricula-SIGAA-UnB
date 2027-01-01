@@ -26,6 +26,20 @@ def _bool(valor: Any) -> bool:
     return valor is True or (isinstance(valor, str) and valor.lower() in ("1", "true", "sim", "on"))
 
 
+def _inteiro(valor: Any, padrao: Any = 0) -> Any:
+    try:
+        return int(valor)
+    except (TypeError, ValueError, OverflowError):
+        return padrao
+
+
+def _itens(valor: Any) -> List[Any]:
+    """A lista recebida, ou o texto separado por vírgula; qualquer outro tipo vira lista vazia."""
+    if isinstance(valor, str):
+        return [v.strip() for v in valor.replace(";", ",").replace("\n", ",").split(",") if v.strip()]
+    return valor if isinstance(valor, list) else []
+
+
 class EstadoV7Mixin:
     """Mixin herdado por `EstadoWeb` com os recursos da v7.0.0."""
 
@@ -72,7 +86,7 @@ class EstadoV7Mixin:
             return (query.get(k) or [padrao])[0]
 
         dep_raw = q1("departamento_id")
-        dep_id = int(dep_raw) if dep_raw.isdigit() else None
+        dep_id = _inteiro(dep_raw, None)
         ttl = float((self.settings.get("catalogo") or {}).get("ttl_horas") or 24)
         res = cat_mod.buscar_catalogo(
             q=q1("q"),
@@ -88,8 +102,8 @@ class EstadoV7Mixin:
             apenas_com_vagas=q1("com_vagas") in ("1", "true", "sim"),
             ordenar_por=q1("ordenar_por", "codigo"),
             ordem=q1("ordem", "asc"),
-            limite=int(q1("limite", "100") or 100),
-            offset=int(q1("offset", "0") or 0),
+            limite=_inteiro(q1("limite"), 100),
+            offset=_inteiro(q1("offset")),
             ttl_horas=ttl,
         )
         with self._lock_v7:
@@ -109,16 +123,12 @@ class EstadoV7Mixin:
         with self._lock_v7:
             if self._cat_thread and self._cat_thread.is_alive():
                 raise ErroApi(409, "Já existe uma atualização do catálogo em andamento.")
-            deptos = dados.get("departamentos_ids") or dados.get("departamentos") or []
-            if isinstance(deptos, str):
-                deptos = [int(x) for x in deptos.split(",") if x.strip().isdigit()]
-            else:
-                deptos = [int(x) for x in deptos if str(x).isdigit()]
+            deptos = [n for n in (_inteiro(x) for x in _itens(dados.get("departamentos_ids") or dados.get("departamentos"))) if n > 0]
             if not deptos:
                 # Se não informou, atualiza os departamentos das disciplinas já cadastradas (ou principais da UnB)
                 deptos = sorted({d.departamento for d in self.disciplinas if d.departamento > 0}) or [508, 518, 673]
-            ano = int(dados["ano"]) if str(dados.get("ano", "")).isdigit() else None
-            periodo = int(dados["periodo"]) if str(dados.get("periodo", "")).isdigit() else None
+            ano = _inteiro(dados.get("ano"), None)
+            periodo = _inteiro(dados.get("periodo"), None)
 
             self._cat_stop.clear()
             self._cat_progresso = {
@@ -158,8 +168,8 @@ class EstadoV7Mixin:
     def catalogo_adicionar_monitoramento(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         """Adiciona uma ou múltiplas turmas selecionadas no catálogo à lista de monitoramento."""
         from app.web.estado import ErroApi
-        turmas = dados.get("turmas") or []
-        if not isinstance(turmas, list) or not turmas:
+        turmas = [t for t in _itens(dados.get("turmas")) if isinstance(t, dict)]
+        if not turmas:
             raise ErroApi(400, "Selecione ao menos uma turma do catálogo.")
         grupo_auto = _bool(dados.get("agrupar_por_disciplina", True))
         adicionadas = []
@@ -173,9 +183,9 @@ class EstadoV7Mixin:
             for t in turmas:
                 cod = str(t.get("codigo") or "").strip().upper()
                 tur = str(t.get("turma") or "").strip()
-                if tur.isdigit() and len(tur) == 1:
+                if tur.isdecimal() and len(tur) == 1:
                     tur = tur.zfill(2)
-                dep = int(t.get("departamento_id") or t.get("departamento") or 0)
+                dep = _inteiro(t.get("departamento_id") or t.get("departamento"))
                 if not cod or not tur or dep <= 0:
                     ignoradas.append(f"{cod}-{tur}: dados incompletos")
                     continue
@@ -252,11 +262,7 @@ class EstadoV7Mixin:
             raise ErroApi(502, str(e))
 
     def minha_matricula_cumpridas(self, dados: Dict[str, Any]) -> Dict[str, Any]:
-        bruto = dados.get("cumpridas") or ""
-        if isinstance(bruto, str):
-            codigos = [c.strip() for c in bruto.replace(";", ",").replace("\n", ",").split(",") if c.strip()]
-        else:
-            codigos = [str(c).strip() for c in bruto if str(c).strip()]
+        codigos = [str(c).strip() for c in _itens(dados.get("cumpridas")) if str(c).strip()]
         snap = mat_mod.salvar_cumpridas(codigos)
         return {"ok": True, "cumpridas": snap["cumpridas"], "mensagem": f"{len(snap['cumpridas'])} disciplina(s) cumprida(s) registrada(s)."}
 
@@ -375,7 +381,7 @@ class EstadoV7Mixin:
             plano,
             grade_fixa=grade_fixa,
             cumpridas=snap.get("cumpridas") or (),
-            limite_solucoes=max(1, min(int(dados.get("limite") or 5), 10)),
+            limite_solucoes=max(1, min(_inteiro(dados.get("limite"), 5), 10)),
         )
         return {"ok": True, **res}
 
@@ -388,7 +394,7 @@ class EstadoV7Mixin:
         snap = mat_mod.carregar_snapshot()
         conv = plan_mod.converter_plano_para_motor(
             plano,
-            solucao_escolhida=dados.get("solucao"),
+            solucao_escolhida=dados.get("solucao") if isinstance(dados.get("solucao"), dict) else None,
             matriculadas=snap.get("disciplinas") or (),
             incluir_alternativas=_bool(dados.get("incluir_alternativas", True)),
         )
@@ -463,7 +469,8 @@ class EstadoV7Mixin:
         if not periodo:
             raise ErroApi(400, "Informe o semestre (ex: 2026.2).")
         try:
-            res = cal_mod.confirmar_revisao_calendario(periodo, janelas=dados.get("janelas"))
+            res = cal_mod.confirmar_revisao_calendario(
+                periodo, janelas=None if dados.get("janelas") is None else [j for j in _itens(dados["janelas"]) if isinstance(j, dict)])
             return {"ok": True, "calendario": res}
         except ValueError as e:
             raise ErroApi(400, str(e))
@@ -564,7 +571,7 @@ class EstadoV7Mixin:
 
     def benchmarks_apagar(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         bid = str(dados.get("id") or "").strip() or None
-        dias = int(dados["dias"]) if str(dados.get("dias", "")).isdigit() else None
+        dias = _inteiro(dados.get("dias"), None)
         removidos = bench_mod.apagar_benchmarks(bench_id=bid, dias_retencao=dias)
         return {"ok": True, "removidos": removidos}
 

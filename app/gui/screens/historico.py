@@ -3,8 +3,8 @@ Tela de Histórico da GUI (Fase 3 — sugestões 061, 024, 049).
 
 Lista as execuções gravadas em data/historico.db com filtro de período e de
 disciplina, mostra o relatório da execução selecionada e exporta em CSV.
-Os gráficos do histórico (vagas por dia, mapa de calor, comparação) ficam na
-Interface Web; aqui vai o essencial em texto e tabela.
+Também compara duas execuções e aponta os horários em que as vagas mais surgem.
+Os gráficos ficam na Interface Web; aqui vai o essencial em texto e tabela.
 """
 from __future__ import annotations
 
@@ -59,14 +59,19 @@ class TelaHistorico(ttk.Frame):
         self.combo_disciplina.bind("<<ComboboxSelected>>", lambda _e: self.recarregar())
         ttk.Button(filtros, text="🔄 Atualizar", command=self.recarregar).pack(side="left")
         ttk.Button(filtros, text="🗑️ Apagar histórico", command=self._apagar).pack(side="right")
-        ttk.Button(filtros, text="📊 Exportar CSV", command=self._exportar).pack(side="right", padx=(0, 6))
-        ttk.Button(filtros, text="🧾 Ações registradas", command=self._acoes).pack(side="right", padx=(0, 6))
+
+        acoes = ttk.Frame(self)
+        acoes.pack(fill="x", pady=(8, 0))
+        for texto, comando in (("⚖️ Comparar as duas selecionadas", self._comparar), ("🕒 Horários com mais vagas", self._horarios),
+                               ("📊 Exportar execuções (CSV)", self._exportar), ("📊 Exportar vagas vistas (CSV)", self._exportar_vagas),
+                               ("🧾 Ações registradas", self._acoes)):
+            ttk.Button(acoes, text=texto, command=comando).pack(side="left", padx=(0, 6))
 
         self.lbl_totais = ttk.Label(self, text="", foreground=cor("#57606a"))
         self.lbl_totais.pack(anchor="w", pady=(10, 4))
 
         colunas = ("inicio", "duracao", "modo", "fim", "buscas", "vagas", "erros")
-        self.tree = ttk.Treeview(self, columns=colunas, show="headings", height=8, selectmode="browse")
+        self.tree = ttk.Treeview(self, columns=colunas, show="headings", height=8, selectmode="extended")
         for col, titulo, largura in [("inicio", "Início", 130), ("duracao", "Duração", 80), ("modo", "Modo", 150),
                                      ("fim", "Fim", 100), ("buscas", "Buscas", 80), ("vagas", "Vagas vistas", 90), ("erros", "Erros", 60)]:
             self.tree.heading(col, text=titulo)
@@ -102,7 +107,7 @@ class TelaHistorico(ttk.Frame):
         self.lbl_totais.config(text=(f"{len(execucoes)} execução(ões) · {horas:.1f} h monitoradas · "
                                      f"{sum(e['vagas_vistas'] or 0 for e in execucoes)} vaga(s) vista(s) · "
                                      f"{sum(e['matriculadas'] or 0 for e in execucoes)} matrícula(s)"))
-        self._escrever("Selecione uma execução para ver o relatório." if execucoes else
+        self._escrever("Selecione uma execução para ver o relatório. Com Ctrl, selecione duas para comparar." if execucoes else
                        "Nenhuma execução no período. Cada execução encerrada entra aqui automaticamente.")
 
     def _escrever(self, texto: str):
@@ -119,14 +124,46 @@ class TelaHistorico(ttk.Frame):
         if detalhe:
             self._escrever(texto_relatorio(detalhe["resumo"]))
 
-    def _exportar(self):
-        caminho = filedialog.asksaveasfilename(defaultextension=".csv", initialfile="sigaa_sniper_historico.csv",
+    def _comparar(self):
+        self._escrever(historico.texto_comparar(list(self.tree.selection())))
+
+    def _horarios(self):
+        from app.core.regras import descrever_janela
+        dias, disciplina = self._filtros()
+        itens = historico.janelas_provaveis(dias or 365, disciplina or "")
+        janela = tk.Toplevel(self)
+        janela.title("Horários com mais vagas")
+        janela.transient(self.winfo_toplevel())
+        ttk.Label(janela, wraplength=560, justify="left", foreground=cor("#666"),
+                  text="Estatística do seu próprio histórico, não uma garantia: vagas podem surgir em outros horários.").pack(anchor="w", padx=12, pady=12)
+        if not itens:
+            ttk.Label(janela, text="Nenhuma vaga registrada no período escolhido.").pack(anchor="w", padx=12, pady=(0, 12))
+
+        def usar(sugestao):
+            if messagebox.askyesno("Usar janela sugerida", f"Buscar só em {descrever_janela(sugestao)} nas próximas execuções?\n\n"
+                                   "Fora desse horário as buscas ficam pausadas.", parent=janela):
+                self.app.settings["janela"] = sugestao
+                self.app.salvar_settings()
+                self.app.recarregar_telas()
+                janela.destroy()
+        for item in itens:
+            linha = ttk.Frame(janela)
+            linha.pack(fill="x", padx=12, pady=(0, 10))
+            ttk.Label(linha, text=item["texto"], wraplength=430, justify="left").pack(side="left")
+            if item["suficiente"]:
+                ttk.Button(linha, text="Usar este horário", command=lambda s=item["sugestao"]: usar(s)).pack(side="right", padx=(10, 0))
+
+    def _exportar_vagas(self):
+        self._exportar("sigaa_sniper_vagas.csv", historico.exportar_leituras_vagas)
+
+    def _exportar(self, nome="sigaa_sniper_historico.csv", funcao=historico.exportar_execucoes):
+        caminho = filedialog.asksaveasfilename(defaultextension=".csv", initialfile=nome,
                                                filetypes=[("Planilha CSV", "*.csv")], title="Exportar histórico")
         if not caminho:
             return
         dias, disciplina = self._filtros()
         with open(caminho, "w", encoding="utf-8", newline="") as f:
-            f.write(historico.exportar_execucoes("csv", dias, disciplina))
+            f.write(funcao("csv", dias, disciplina))
         messagebox.showinfo("Exportado", f"Histórico exportado para:\n{caminho}")
 
     def _apagar(self):

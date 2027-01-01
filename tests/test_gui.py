@@ -453,3 +453,69 @@ def test_execucao_recolhe_o_que_nem_todo_mundo_usa(app_gui):
     app_gui.settings["limite_matriculas"] = 1  # opção em uso nunca fica escondida
     tela.recarregar()
     assert tela.mais.winfo_manager() == "pack"
+
+
+def test_opcoes_e_funcoes_iguais_as_da_web(app_gui, monkeypatch):
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+    from tests.test_v8_interfaces import _semear_historico
+    for nome in ("showinfo", "showwarning", "askyesno"):
+        monkeypatch.setattr(messagebox, nome, lambda *a, **k: True)
+
+    def janela_aberta():
+        return [w for tela in app_gui._telas.values() for w in tela.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+
+    def botao(janela, texto):
+        fila = [janela]
+        while fila:
+            w = fila.pop()
+            if isinstance(w, ttk.Button) and texto in w.cget("text"):
+                return w
+            fila += w.winfo_children()
+        raise AssertionError(texto)
+
+    av = app_gui._telas["avancado"]
+    av.opcoes_web.vars["web.porta"].set("9001")
+    av.opcoes_web.vars["atualizacoes.verificar_ao_abrir"].set(True)
+    av._salvar()
+    assert app_gui.settings["web"]["porta"] == 9001 and app_gui.settings["atualizacoes"]["verificar_ao_abrir"] is True
+    av.opcoes_web.vars["web.host"].set("  ")
+    av._salvar()
+    assert app_gui.settings["web"]["host"] == "127.0.0.1"
+
+    _semear_historico()
+    hist = app_gui._telas["historico"]
+    hist.recarregar()
+    hist.tree.selection_set("a", "b")
+    hist._comparar()
+    assert "Buscas por segundo" in hist.txt.get("1.0", "end")
+    hist._horarios()
+    botao(janela_aberta(), "Usar este horário").invoke()
+    assert app_gui.settings["janela"]["ativa"] is True
+
+    plano = app_gui._telas["planejamento"]
+    plano._preferencias()
+    entrada = [w for w in janela_aberta().winfo_children() if isinstance(w, ttk.Entry)][1]
+    entrada.insert(0, "Fulano, Beltrano")
+    botao(janela_aberta(), "Usar neste plano").invoke()
+    assert plano._coletar()["preferencias"]["professores_evitados"] == ["Fulano", "Beltrano"]
+
+
+def test_motivo_da_falha_de_rede_aparece_na_janela(app_gui, monkeypatch):
+    import time
+    from tkinter import messagebox
+    from app.core import calendario
+    erros = []
+    monkeypatch.setattr(messagebox, "showerror", lambda _t, texto, **k: erros.append(texto))
+
+    def falhar(*a, **k):
+        raise OSError("sem conexão com a SAA")
+    monkeypatch.setattr(calendario, "atualizar_calendario_saa", falhar)
+    app_gui._telas["minha-matricula"]._cal_saa()
+    fim = time.time() + 5
+
+    def conferir():
+        app_gui.quit() if erros or time.time() > fim else app_gui.after(20, conferir)
+    conferir()
+    app_gui.mainloop()  # só no laço real as respostas das threads chegam à tela
+    assert erros == ["sem conexão com a SAA"]

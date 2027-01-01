@@ -162,7 +162,7 @@ Qualquer número que o programa não consiga calcular com confiança aparece com
 
 **Sem execução em andamento:** o Dashboard mostra **"⚪ Nenhuma execução em andamento"** e fica parado — nenhum tempo corre, nenhum worker aparece "sem atividade", nenhum alerta surge. Uma execução anterior nunca é mostrada como se fosse a atual.
 
-**Carregar dados da última execução ao abrir** (Config. Avançadas → Execução, na Web e na interface gráfica; no terminal, Configurações → [13]): desligado por padrão — o Dashboard e os Logs abrem limpos, e as execuções anteriores continuam na tela Histórico. Ligado, o Dashboard e os Logs abrem com os dados da última execução, marcados como **"📂 Última execução (recuperada)"**, congelados (o tempo não avança) e nunca com aparência de execução ativa. Ao iniciar uma nova execução, o painel passa a mostrar só ela.
+**Carregar dados da última execução ao abrir** (Config. Avançadas → Execução, na Web e na interface gráfica; no terminal, Configurações → [17]): desligado por padrão — o Dashboard e os Logs abrem limpos, e as execuções anteriores continuam na tela Histórico. Ligado, o Dashboard e os Logs abrem com os dados da última execução, marcados como **"📂 Última execução (recuperada)"**, congelados (o tempo não avança) e nunca com aparência de execução ativa. Ao iniciar uma nova execução, o painel passa a mostrar só ela.
 
 ## Histórico
 
@@ -178,7 +178,7 @@ Cada execução encerrada é gravada no computador (`data/historico.db`) — sem
 
 **Ações registradas:** a mesma tela lista o que foi feito e quando — aceite do aviso legal (com a versão do texto aceito), início e parada de execuções, mudanças de configuração (de quanto para quanto, quando não é dado sensível), perfis aplicados, importações… Nunca guarda senha, CPF ou tokens. No terminal: Diagnóstico → Histórico → **[A]**.
 
-A Central de Logs também exporta os eventos filtrados em CSV. Na interface gráfica há a aba **Histórico** (lista, relatório e exportação); no terminal, **Diagnóstico → Histórico de execuções** (a exportação vai para `data/exportacoes/`).
+A Central de Logs também exporta os eventos filtrados em CSV. A interface gráfica (aba **Histórico**) e o terminal (**Diagnóstico → Histórico de execuções**) também comparam duas execuções, mostram os horários com mais vagas e exportam execuções e vagas vistas; só os gráficos ficam na Web. No terminal, a exportação vai para `data/exportacoes/`.
 
 Em **Config. Avançadas** você pode desligar o histórico ou mudar quantos dias ele guarda (padrão: 180; 0 guarda para sempre). **Apagar histórico** remove o banco inteiro.
 
@@ -220,7 +220,7 @@ Quando o login ou a preparação de um departamento falham várias vezes seguida
 
 **Perfis:** guarde cenários prontos — por exemplo "Acompanhar (calmo)" e "Semana de matrícula" — com modo, desempenho, proteção, janela, alertas, notificações e disciplinas, e troque de um para outro com um clique (no terminal: Configurações → [9]). Aplicar um perfil **nunca liga a matrícula real**: o DRY RUN continua como está.
 
-**Versões anteriores:** cada alteração de configurações ou de disciplinas guarda a versão anterior (as 20 mais recentes de cada). **Restaurar** volta para uma delas — e a versão atual também fica guardada, então dá para desfazer.
+**Versões anteriores:** cada alteração de configurações ou de disciplinas guarda a versão anterior (as 20 mais recentes de cada). **Restaurar** volta para uma delas — e a versão atual também fica guardada, então dá para desfazer. No terminal: Configurações → Mais opções → [18].
 
 **Aparência da interface gráfica:** tema claro, escuro ou seguindo o Windows, e tamanho da fonte (80% a 160%). Vale ao reabrir a interface gráfica. Na Web, o botão **🔠 Exibição** ajusta a densidade (compacta mostra mais linhas por tela) e o tamanho do texto, só naquele navegador.
 
@@ -244,7 +244,7 @@ No terminal, **Diagnóstico → Ver eventos recentes** mostra os últimos evento
 
 ## Modo terminal (e interface gráfica)
 
-Todas as funções também estão disponíveis só com o teclado: **↑ ↓** e **ENTER** escolhem, o **número** da opção vai direto e **ESC** volta. Em **Configurações**, o essencial aparece primeiro e o resto fica em **[M] Mais opções**; os números antigos continuam valendo. Em **Configurações** o terminal também edita disciplinas, guarda os tokens de notificação (opcional), exporta/importa a configuração (**[11]**), restaura os padrões (**[12]**) e ajusta a Interface Web e os arquivos de log (**[13]**).
+Todas as funções também estão disponíveis só com o teclado: **↑ ↓** e **ENTER** escolhem, o **número** da opção vai direto e **ESC** volta. Em **Configurações**, o essencial aparece primeiro e o resto fica em **[M] Mais opções**; os números antigos continuam valendo. Em **Configurações** o terminal também edita disciplinas, guarda os tokens de notificação (opcional), exporta/importa a configuração (**[11]**), restaura os padrões (**[12]**) ajusta a Interface Web e os arquivos de log (**[13]**) e os endereços do SIGAA (**[19]**). O início agendado fica em **[8]**.
 
 Durante uma execução pelo terminal ([2] ou [3]), a tela mostra um **painel ao vivo** (tráfego, workers, vagas e erros) em vez de linhas de log rolando. Teclas:
 

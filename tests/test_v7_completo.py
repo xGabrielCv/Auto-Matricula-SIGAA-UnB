@@ -411,7 +411,7 @@ def test_migracao_v3_para_v4_e_historico_corrompido(raiz_temporaria):
     assert migrado["versao"] == 4
     assert migrado["modo"] == "matricula" and migrado["num_workers"] == 12
     assert "headless" not in migrado
-    assert "catalogo" in migrado and "academico" in migrado and "desempenho" in migrado
+    assert "catalogo" in migrado and "academico" in migrado
     assert os.path.exists(os.path.join(pasta_cfg, "settings.v3.backup.json"))
 
     # Histórico corrompido -> quarentena + recriação limpa

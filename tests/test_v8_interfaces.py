@@ -246,3 +246,92 @@ def test_erro_inesperado_nao_fecha_o_terminal(monkeypatch, capsys):
     monkeypatch.setattr(menu, "pausar", lambda: None)
     menu._sem_derrubar(lambda: 1 / 0)
     assert "O programa continua aberto" in capsys.readouterr().out
+
+
+# ── 8.1: as mesmas opções e funções nos três modos ────────────────────────
+
+def _no_menu(monkeypatch, escolhas, textos=()):
+    escolhas, textos = iter(escolhas), iter(textos)
+    monkeypatch.setattr(menu, "ler_escolha", lambda *a: next(escolhas))
+    monkeypatch.setattr(menu, "pausar", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda *a: next(textos))
+
+
+def _semear_historico():
+    from app.core import historico
+    from tests.test_historico import _resumo
+    dia = datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
+    for eid, erros in (("a", 12), ("b", 0)):
+        serie = [[dia.timestamp() + i * 60, i % 2] for i in range(14)] if eid == "a" else []
+        historico.registrar_execucao(_resumo(eid, dia, vagas=7, erros=erros), {"vagas_series": {"FGA0211-01": serie}})
+    return historico
+
+
+def test_enderecos_do_sigaa_pelo_terminal(monkeypatch, capsys):
+    oficial = PADROES_SETTINGS["urls"]["cas_login"]
+    _no_menu(monkeypatch, ["1", "1", "v"], ["http://sem-tls.unb.br", "https://novo.unb.br/login", "s"])
+    menu.menu_enderecos()
+    assert "precisa começar com https" in capsys.readouterr().out
+    assert carregar_settings()["urls"]["cas_login"] == "https://novo.unb.br/login"
+    _no_menu(monkeypatch, ["p", "v"], ["s"])
+    menu.menu_enderecos()
+    assert carregar_settings()["urls"]["cas_login"] == oficial
+
+
+def test_voltar_versao_anterior_pelo_terminal(monkeypatch):
+    for workers in (4, 9):
+        salvar_settings({**carregar_settings(), "num_workers": workers})
+    _no_menu(monkeypatch, ["1"], ["s"])
+    menu.menu_versoes_config()
+    assert carregar_settings()["num_workers"] == 4
+
+
+def test_plano_completo_pelo_terminal(monkeypatch):
+    from app.core import planejador
+    planejador.salvar_plano({"nome": "P", "itens": [{"codigo": "CIC0090"}]})
+    _no_menu(monkeypatch, ["1", "a", "r", "v"], ["01,02", "a", "s", "MAT0025", "", "", "", "2"])
+    menu._itens_do_plano(planejador, planejador.carregar_planos()[0])
+    (item,) = planejador.carregar_planos()[0]["itens"]
+    assert (item["codigo"], item["turmas_principais"], item["turmas_alternativas"]) == ("CIC0090", ["01"], ["02"])
+    assert item["prioridade"] == "alta" and item["obrigatoria"] is True
+    _no_menu(monkeypatch, ["1", "2", "6", "v"], ["20", "Fulano, Beltrano"])
+    menu._preferencias_do_plano(planejador, planejador.carregar_planos()[0])
+    prefs = planejador.carregar_planos()[0]["preferencias"]
+    assert prefs["carga_max_creditos"] == 20 and prefs["minimizar_dias"] is False
+    assert prefs["professores_evitados"] == ["Fulano", "Beltrano"]
+
+
+def test_historico_completo_pelo_terminal(monkeypatch, capsys, tmp_path):
+    historico = _semear_historico()
+    _no_menu(monkeypatch, ["c", "h", "l", "f", "x", "v"], ["1 2", "1", "FGA0211-01", "30", "s"])
+    menu.menu_historico()
+    texto = capsys.readouterr().out
+    assert "Buscas por segundo" in texto and "1,0%" in texto
+    assert carregar_settings()["janela"]["ativa"] is True and "Exportado para" in texto
+    assert historico.listar_execucoes() == []
+
+
+def test_versao_nova_avisa_em_segundo_plano(monkeypatch):
+    import threading
+    from app.core import distribuicao
+    monkeypatch.setattr(distribuicao, "verificar_atualizacao", lambda: {"nova": True, "ultima": "9.0.0", "url": "https://github.com/x"})
+    recebidos = []
+    distribuicao.verificar_ao_abrir({"atualizacoes": {"verificar_ao_abrir": False}}, recebidos.append)
+    assert not [t for t in threading.enumerate() if t.name == "VerificaVersao"] and recebidos == []
+    distribuicao.verificar_ao_abrir({"atualizacoes": {"verificar_ao_abrir": True}}, recebidos.append)
+    for t in threading.enumerate():
+        if t.name == "VerificaVersao":
+            t.join(5)
+    assert [r["ultima"] for r in recebidos] == ["9.0.0"]
+
+
+def test_api_recusa_tipos_errados_sem_erro_interno(web):  # noqa: F811
+    _, _, c, _ = web
+    assert c.post("/api/aviso-legal/aceitar", headers=H, json={"confirmacoes": 1}).status_code == 400
+    aceitar(c)
+    assert c.get("/api/logs?desde=abc", headers=H).status_code == 200
+    assert c.get("/api/catalogo?limite=x&offset=\u00b2", headers=H).status_code == 200
+    for rota, corpo in (("catalogo/adicionar", {"turmas": [1, "a"]}), ("minha-matricula/cumpridas", {"cumpridas": 1.5}),
+                        ("calendario/confirmar", {"periodo": "2026.2", "janelas": ["x"]}), ("configuracao-inicial/validar", {"pendentes": True, "dados": 1}),
+                        ("notificacoes", {"eventos": 3})):
+        assert c.post(f"/api/{rota}", headers=H, json=corpo).status_code < 500, rota

@@ -17,9 +17,9 @@ from app.core.config import (
 from app.core.textos import AJUDA_AVANCADO as AJUDA  # noqa: F401 — nome mantido por compatibilidade
 from app.utils.cleanup import limpar_debug_dumps, resumo_espaco_em_disco
 from app.gui.opcoes import BlocoOpcoes
-from app.gui.responsive import tornar_rolavel
+from app.gui.responsive import tornar_rolavel, na_tela
 from app.gui.tema import cor
-from app.core.esquema import faixa
+from app.core.esquema import ROTULOS_URLS, faixa
 
 ROTULO_PERSONALIZADO = "Personalizado"
 
@@ -152,16 +152,12 @@ class TelaAvancado(ttk.Frame):
         ttk.Label(linha_urls_titulo, text="⚠️ Só altere se souber o que está fazendo.", foreground=cor("#9a6700")).pack(side="left")
         self._ajuda(linha_urls_titulo, "urls")
         self.vars_urls = {}
-        rotulos_urls = [
-            ("cas_login", "Login (CAS):"), ("portal_discente", "Portal do discente:"),
-            ("matricula_extra", "Matrícula extraordinária:"), ("confirmacao", "Confirmação:"), ("sigaa_base", "Base do SIGAA:"),
-        ]
-        for i, (chave, rotulo) in enumerate(rotulos_urls):
-            ttk.Label(urls_frame, text=rotulo).pack(anchor="w", pady=(6, 0))
+        for chave, rotulo in ROTULOS_URLS.items():
+            ttk.Label(urls_frame, text=f"{rotulo}:").pack(anchor="w", pady=(6, 0))
             var = tk.StringVar(value=s.get("urls", {}).get(chave, ""))
             self.vars_urls[chave] = var
             ttk.Entry(urls_frame, textvariable=var, width=70).pack(anchor="w")
-        self._rotulos_urls = dict(rotulos_urls)
+        self._rotulos_urls = {chave: f"{rotulo}:" for chave, rotulo in ROTULOS_URLS.items()}
         ttk.Button(urls_frame, text="🔎 Testar endereços (sem login; fora de unb.br não é acessado)",
                    command=self._testar_urls).pack(anchor="w", pady=(8, 0))
         self.lbl_teste_urls = ttk.Label(urls_frame, text="", justify="left", wraplength=620)
@@ -183,6 +179,12 @@ class TelaAvancado(ttk.Frame):
         self.var_escala = tk.IntVar(value=interface["escala_fonte"])
         ttk.Spinbox(linha_tema, from_=faixa("interface.escala_fonte")[0], to=faixa("interface.escala_fonte")[1], increment=10, textvariable=self.var_escala, width=6).pack(side="left", padx=(8, 0))
         ttk.Label(aparencia, text="Vale na próxima vez que a interface gráfica for aberta.", foreground=cor("#666")).pack(anchor="w", pady=(4, 0))
+
+        web_frame = ttk.LabelFrame(interface_urls, text="Interface Web e versão nova", padding=10)
+        web_frame.pack(fill="x", pady=6)
+        self.opcoes_web = BlocoOpcoes(web_frame, lambda: self.app.settings, "web", "atualizacoes", todas=True)
+        self.opcoes_web.pack(fill="x")
+        ttk.Label(web_frame, text="Vale na próxima vez que a Interface Web for aberta.", foreground=cor("#666")).pack(anchor="w", pady=(4, 0))
 
         # Alertas por limiar (Fase 5 — 058).
         alertas = {**PADROES_SETTINGS["alertas"], **s.get("alertas", {})}
@@ -264,6 +266,7 @@ class TelaAvancado(ttk.Frame):
     def recarregar(self):
         self.opcoes_protecao.recarregar()
         self.opcoes_abertura.recarregar()
+        self.opcoes_web.recarregar()
         s = self.app.settings
         self.var_workers.set(s["num_workers"])
         self.var_intervalo.set(s["intervalo_busca"])
@@ -416,7 +419,7 @@ class TelaAvancado(ttk.Frame):
                                   for r in resultados)
             except Exception as e:  # nunca derruba a tela
                 texto = f"Não foi possível testar ({type(e).__name__})."
-            self.after(0, lambda: self.lbl_teste_urls.config(text=texto))
+            na_tela(self, lambda: self.lbl_teste_urls.config(text=texto))
 
         threading.Thread(target=alvo, daemon=True).start()
 
@@ -476,7 +479,7 @@ class TelaAvancado(ttk.Frame):
     def _salvar(self):
         novos = self._coletar_settings_da_tela()
         problemas = []
-        for bloco in (self.opcoes_protecao, self.opcoes_abertura):
+        for bloco in (self.opcoes_protecao, self.opcoes_abertura, self.opcoes_web):
             novos, encontrados = bloco.aplicar(novos)
             problemas += encontrados
         problemas = problemas or validar_settings(novos)

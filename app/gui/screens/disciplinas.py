@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 from app.core.config import Disciplina, analisar_disciplina, interpretar_lote, salvar_disciplinas
+from app.gui.responsive import na_tela
 from app.core.departamentos import buscar_departamentos, codigo_conhecido, nome_do_departamento
 from app.core.textos import TEXTO_AJUDA_DEPARTAMENTO, TEXTO_AJUDA_LOTE
 from app.gui.tema import cor
@@ -102,7 +103,7 @@ class DialogoDisciplina(tk.Toplevel):
         texto = self.var_depto_busca.get().strip()
         if not texto:
             self.lbl_aviso_depto.config(text="Digite o código ou use \"Ver departamentos\".", foreground=cor("#57606a"))
-        elif not texto.isdigit():
+        elif not texto.isdecimal():
             self.lbl_aviso_depto.config(text="O código é só o número. Para procurar pelo nome, use \"Ver departamentos\".",
                                         foreground=cor("#9a6700"))
         elif codigo_conhecido(int(texto)):
@@ -132,7 +133,7 @@ class DialogoDisciplina(tk.Toplevel):
         m = re.match(r"^(\d+)\s*—", texto)
         if m:
             return int(m.group(1))
-        if texto.isdigit():
+        if texto.isdecimal():
             return int(texto)
         return 0
 
@@ -286,7 +287,7 @@ class TelaDisciplinas(ttk.Frame):
                 texto = f"{info_lista()['texto']} ({r['novos']} nova(s), {r['removidos']} removida(s))"
             except ValueError as e:
                 texto = f"{info_lista()['texto']} — {e}"
-            self.after(0, lambda: self.lbl_deptos.config(text=texto))
+            na_tela(self, lambda: self.lbl_deptos.config(text=texto))
 
         threading.Thread(target=alvo, daemon=True).start()
 

@@ -60,6 +60,20 @@ PREFERENCIAS_PADRAO: Dict[str, Any] = {
 }
 
 
+# As listas que a pessoa edita, com o mesmo texto na janela e no terminal (a Web tem os mesmos campos).
+PREFERENCIAS_EM_LISTA: Dict[str, str] = {
+    "professores_preferidos": "Professores preferidos (ex: Maristela, Mauricio)",
+    "professores_evitados": "Professores evitados",
+    "horarios_indisponiveis": "Horários em que não pode (ex: 35T123456, 6N1234)",
+    "turmas_excluidas": "Turmas excluídas (ex: CIC0090-02)",
+    "turnos_evitados": "Turnos a evitar (M, T, N)",
+}
+
+
+def lista_de_texto(texto: str) -> List[str]:
+    return [p.strip() for p in texto.split(",") if p.strip()]
+
+
 def _caminho_planos() -> str:
     return os.path.join(pasta_config(), ARQUIVO_PLANOS)
 
@@ -663,7 +677,7 @@ def converter_plano_para_motor(
             prio_t = prio if idx_t == 0 else ("normal" if prio == "alta" else "baixa")
             disciplinas_novas.append(Disciplina(
                 codigo=cod,
-                turma=t_cod.zfill(2) if t_cod.isdigit() and len(t_cod) == 1 else t_cod,
+                turma=t_cod.zfill(2) if t_cod.isdecimal() and len(t_cod) == 1 else t_cod,
                 departamento=dep_id,
                 ativa=True,
                 professor=str(meta_cat.get("professor") or ""),

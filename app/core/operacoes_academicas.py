@@ -465,11 +465,11 @@ def preparar_operacao(
 
     cod_o = normalizar_codigo(codigo_origem)
     tur_o = str(turma_origem or "").strip()
-    if tur_o.isdigit() and len(tur_o) == 1:
+    if tur_o.isdecimal() and len(tur_o) == 1:
         tur_o = tur_o.zfill(2)
     cod_d = normalizar_codigo(codigo_destino or (cod_o if tipo_n == "troca" else ""))
     tur_d = str(turma_destino or "").strip()
-    if tur_d.isdigit() and len(tur_d) == 1:
+    if tur_d.isdecimal() and len(tur_d) == 1:
         tur_d = tur_d.zfill(2)
 
     if not cod_o or not tur_o:

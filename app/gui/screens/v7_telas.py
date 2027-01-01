@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from app.core import benchmarks as bench_mod
+from app.gui.responsive import na_tela
 from app.core import calendario as cal_mod
 from app.core import catalogo as cat_mod
 from app.core import minha_matricula as mat_mod
@@ -143,15 +144,15 @@ class TelaCatalogo(ttk.Frame):
             def on_prog(p):
                 pct = int((p.get("atual", 0) / max(1, p.get("total", 1))) * 100)
                 txt = f"Atualizando ({p.get('atual')}/{p.get('total')}): {p.get('departamento_nome') or p.get('etapa')} · {p.get('turmas_salvas', 0)} turmas..."
-                self.after(0, lambda: (self.prog.configure(value=pct), self.lbl_status.configure(text=txt)))
+                na_tela(self, lambda: (self.prog.configure(value=pct), self.lbl_status.configure(text=txt)))
             try:
                 res = asyncio.run(cat_mod.atualizar_catalogo_sigaa(deptos, on_progresso=on_prog, stop_event=self._stop_cat))
                 msg = f"Atualização finalizada: {res['turmas_salvas']} turma(s) em {res['departamentos_atualizados']}/{res['departamentos_solicitados']} depto(s)."
                 if res.get("cancelado"):
                     msg = "Atualização cancelada; dados já salvos foram preservados."
-                self.after(0, lambda: self._fim_atualizacao(msg))
+                na_tela(self, lambda: self._fim_atualizacao(msg))
             except Exception as e:
-                self.after(0, lambda: self._fim_atualizacao(f"Erro ao atualizar catálogo: {e}"))
+                na_tela(self, lambda e=e: self._fim_atualizacao(f"Erro ao atualizar catálogo: {e}"))
 
         self._th_cat = threading.Thread(target=_bg, name="GuiCatalogo", daemon=True)
         self._th_cat.start()
@@ -261,6 +262,7 @@ class TelaPlanejamento(ttk.Frame):
         ttk.Checkbutton(form, text="Min. dias", variable=self.var_min_dias).pack(side="left", padx=2)
         ttk.Checkbutton(form, text="Min. janelas", variable=self.var_min_jan).pack(side="left", padx=2)
         ttk.Checkbutton(form, text="Pré-req.", variable=self.var_pre).pack(side="left", padx=2)
+        ttk.Button(form, text="⚙️ Mais preferências", command=self._preferencias).pack(side="left", padx=(6, 0))
 
         barra_add = ttk.Frame(self)
         barra_add.pack(fill="x", pady=(0, 6))
@@ -353,6 +355,24 @@ class TelaPlanejamento(ttk.Frame):
             "respeitar_prerequisitos": self.var_pre.get(),
         }
         return p
+
+    def _preferencias(self):
+        janela = tk.Toplevel(self)
+        janela.title("Preferências do plano")
+        janela.transient(self.winfo_toplevel())
+        ttk.Label(janela, text="Separe por vírgula. Em branco, não há restrição.", foreground="#666").pack(anchor="w", padx=12, pady=(12, 4))
+        atuais = self._plano_atual.get("preferencias") or {}
+        campos = {}
+        for chave, rotulo in plan_mod.PREFERENCIAS_EM_LISTA.items():
+            ttk.Label(janela, text=rotulo).pack(anchor="w", padx=12, pady=(6, 0))
+            campos[chave] = tk.StringVar(janela, value=", ".join(atuais.get(chave) or []))
+            ttk.Entry(janela, textvariable=campos[chave], width=58).pack(anchor="w", padx=12)
+
+        def aplicar():
+            self._plano_atual["preferencias"] = {**atuais, **{c: plan_mod.lista_de_texto(v.get()) for c, v in campos.items()}}
+            janela.destroy()
+        ttk.Label(janela, text="Para guardar no arquivo, clique depois em Salvar plano.", foreground="#666").pack(anchor="w", padx=12, pady=(8, 0))
+        ttk.Button(janela, text="Usar neste plano", command=aplicar).pack(anchor="e", padx=12, pady=12)
 
     def _novo(self):
         self._carregar_no_form({"nome": f"Plano {len(self._planos) + 1}", "periodo": cat_mod.semestres_referencia()["vigente"], "itens": [], "preferencias": {}})
@@ -612,9 +632,9 @@ class TelaMinhaMatricula(ttk.Frame):
         def _bg():
             try:
                 res = asyncio.run(mat_mod.sincronizar_com_sigaa(cred, urls=self.app.settings.get("urls")))
-                self.after(0, lambda: (self.recarregar(), messagebox.showinfo("Minha Matrícula", f"Sincronizado: {res['quantidade']} disciplina(s).")))
+                na_tela(self, lambda: (self.recarregar(), messagebox.showinfo("Minha Matrícula", f"Sincronizado: {res['quantidade']} disciplina(s).")))
             except Exception as e:
-                self.after(0, lambda: messagebox.showerror("Minha Matrícula", str(e)))
+                na_tela(self, lambda e=e: messagebox.showerror("Minha Matrícula", str(e)))
         threading.Thread(target=_bg, name="GuiSyncMat", daemon=True).start()
 
     def _demo(self):
@@ -676,9 +696,9 @@ class TelaMinhaMatricula(ttk.Frame):
         def _bg():
             try:
                 res = asyncio.run(ops_mod.executar_operacao(op["id"], confirmado=True, credenciais=self.app.sessao.sigaa, urls=self.app.settings.get("urls")))
-                self.after(0, lambda: (self.recarregar(), messagebox.showinfo("Resultado", f"[{res['estado_rotulo']}]\n{res['mensagem']}")))
+                na_tela(self, lambda: (self.recarregar(), messagebox.showinfo("Resultado", f"[{res['estado_rotulo']}]\n{res['mensagem']}")))
             except Exception as e:
-                self.after(0, lambda: messagebox.showerror("Operação acadêmica", str(e)))
+                na_tela(self, lambda e=e: messagebox.showerror("Operação acadêmica", str(e)))
         threading.Thread(target=_bg, name="GuiExecOp", daemon=True).start()
 
     def _cancelar_op(self):
@@ -706,9 +726,9 @@ class TelaMinhaMatricula(ttk.Frame):
         def _bg():
             try:
                 r = cal_mod.atualizar_calendario_saa()
-                self.after(0, lambda: (self.recarregar(), messagebox.showinfo("SAA/UnB", f"Consulta concluída: {r['documentos']} documento(s), {len(r['mudancas'])} mudança(s).")))
+                na_tela(self, lambda: (self.recarregar(), messagebox.showinfo("SAA/UnB", f"Consulta concluída: {r['documentos']} documento(s), {len(r['mudancas'])} mudança(s).")))
             except Exception as e:
-                self.after(0, lambda: messagebox.showerror("SAA/UnB", str(e)))
+                na_tela(self, lambda e=e: messagebox.showerror("SAA/UnB", str(e)))
         threading.Thread(target=_bg, name="GuiCalSAA", daemon=True).start()
 
     def _cal_confirmar(self):
@@ -833,7 +853,8 @@ class TelaDesempenho(ttk.Frame):
         self.btn_cancel_bench = ttk.Button(acoes, text="⏹️ Cancelar", command=self._cancelar_bench, state="disabled")
         self.btn_cancel_bench.pack(side="left", padx=(0, 6))
         ttk.Button(acoes, text="⚖️ Comparar c/ v6.2.0", command=self._comparar_v62).pack(side="left", padx=(0, 6))
-        ttk.Button(acoes, text="⬇️ Exportar CSV", command=self._exportar_csv).pack(side="left")
+        ttk.Button(acoes, text="⬇️ Exportar CSV", command=self._exportar_csv).pack(side="left", padx=(0, 6))
+        ttk.Button(acoes, text="🗑️ Apagar", command=self._apagar).pack(side="left")
 
         self.prog = ttk.Progressbar(self, mode="determinate", maximum=100)
         self.txt = tk.Text(self, wrap="word", height=22)
@@ -874,9 +895,9 @@ class TelaDesempenho(ttk.Frame):
         def _bg():
             def on_prog(p):
                 pct = int((p.get("atual", 0) / max(1, p.get("total", 1))) * 100)
-                self.after(0, lambda: self.prog.configure(value=pct))
+                na_tela(self, lambda: self.prog.configure(value=pct))
             res = bench_mod.executar_benchmark(perfil=perfil, on_progresso=on_prog, stop_event=self._stop_bench)
-            self.after(0, lambda: self._fim_bench(res))
+            na_tela(self, lambda: self._fim_bench(res))
 
         self._th_bench = threading.Thread(target=_bg, name="GuiBench", daemon=True)
         self._th_bench.start()
@@ -890,6 +911,11 @@ class TelaDesempenho(ttk.Frame):
         self.prog.pack_forget()
         self.recarregar()
         messagebox.showinfo("Benchmark concluído", f"{res['id']} finalizado em {res['duracao_seg']}s ({res['status']}).")
+
+    def _apagar(self):
+        if messagebox.askyesno("Apagar resultados", "Apagar todos os benchmarks guardados? Isso não pode ser desfeito."):
+            bench_mod.apagar_benchmarks()
+            self.recarregar()
 
     def _comparar_v62(self):
         hist = bench_mod.listar_benchmarks(limite=1)

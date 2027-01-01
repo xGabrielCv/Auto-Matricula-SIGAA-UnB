@@ -89,18 +89,19 @@ RE_HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 class Opcao(NamedTuple):
     chave: str
     rotulo: str
-    tipo: str  # "bool" | "inteiro" | "numero" | "escolha" | "hora"
+    tipo: str  # "bool" | "inteiro" | "numero" | "escolha" | "hora" | "texto"
     secao: str
     ajuda: str = ""
     escolhas: Tuple[Tuple[str, str], ...] = ()
-    # Já tem campo próprio na Web e na interface gráfica: só o terminal a desenha por esta lista.
+    # Já tem campo próprio na Web; aparece só onde a lista é pedida com `todas` (terminal e alguns blocos da janela).
     so_terminal: bool = False
 
 
 SECOES_OPCOES: Dict[str, str] = {
     "execucao": "Durante a execução", "protecao": "Ritmo das buscas", "abertura": "Ao abrir o programa",
     "avisos": "Quando avisar", "telegram": "Comandos pelo Telegram",
-    "alertas": "Alertas de problema", "historico": "Histórico e painéis", "aparencia": "Aparência e janela",
+    "alertas": "Alertas de problema", "historico": "Histórico e painéis", "aparencia": "Aparência",
+    "web": "Interface Web", "registros": "Arquivos de log", "atualizacoes": "Versão nova",
 }
 
 OPCOES: List[Opcao] = [
@@ -140,15 +141,29 @@ OPCOES: List[Opcao] = [
         ("interface.tema", "Tema da interface gráfica", "escolha", "aparencia",
          (("claro", "Claro"), ("escuro", "Escuro"), ("sistema", "Igual ao do Windows"))),
         ("interface.escala_fonte", "Tamanho da fonte da interface gráfica (%)", "inteiro", "aparencia", ()),
-        ("web.modo_aplicativo", "Interface Web numa janela própria", "bool", "aparencia", ()),
-        ("web.abrir_navegador", "Abrir o navegador sozinho", "bool", "aparencia", ()),
-        ("atualizacoes.verificar_ao_abrir", "Verificar se há versão nova ao abrir", "bool", "aparencia", ()),
+        ("web.modo_aplicativo", "Interface Web numa janela própria", "bool", "web", ()),
+        ("web.abrir_navegador", "Abrir o navegador sozinho", "bool", "web", ()),
+        ("web.porta", "Porta", "inteiro", "web", ()),
+        ("web.host", "Endereço (127.0.0.1 = só este computador)", "texto", "web", ()),
+        ("web.expirar_inatividade_min", "Encerrar a sessão após minutos sem uso (0 = nunca)", "inteiro", "web", ()),
+        ("json_audit.tamanho_max_mb", "Tamanho máximo do log principal (MB)", "inteiro", "registros", ()),
+        ("json_audit.arquivos_mantidos", "Arquivos antigos do log principal mantidos", "inteiro", "registros", ()),
+        ("logs.arquivos_mantidos", "Páginas de erro capturadas mantidas", "inteiro", "registros", ()),
+        ("debug.nivel_log_console", "Detalhe das mensagens no terminal", "escolha", "registros",
+         (("INFO", "Normal"), ("DEBUG", "Detalhado"))),
+        ("atualizacoes.verificar_ao_abrir", "Verificar se há versão nova ao abrir", "bool", "atualizacoes", ()),
     )),
 ]
 
 
-def opcoes_da_secao(*secoes: str, terminal: bool = False) -> List[Opcao]:
-    return [o for o in OPCOES if o.secao in secoes and (terminal or not o.so_terminal)]
+ROTULOS_URLS: Dict[str, str] = {
+    "cas_login": "Login (CAS)", "portal_discente": "Portal do discente", "matricula_extra": "Matrícula extraordinária",
+    "confirmacao": "Confirmação", "sigaa_base": "Base do SIGAA",
+}
+
+
+def opcoes_da_secao(*secoes: str, todas: bool = False) -> List[Opcao]:
+    return [o for o in OPCOES if o.secao in secoes and (todas or not o.so_terminal)]
 
 
 def valor_opcao(settings: Dict[str, Any], chave: str) -> Any:
@@ -185,6 +200,11 @@ def aplicar_opcoes(settings: Dict[str, Any], valores: Dict[str, Any]) -> Tuple[D
             valor = str(valor).strip()[:5]
             if not RE_HORA.match(valor):
                 problemas.append(f"{o.rotulo}: use HH:MM, por exemplo 23:00.")
+                continue
+        elif o.tipo == "texto":
+            valor = str(valor).strip()[:200]
+            if not valor:
+                problemas.append(f"{o.rotulo}: não pode ficar vazio.")
                 continue
         elif valor not in dict(o.escolhas):
             problemas.append(f"{o.rotulo}: escolha uma das opções da lista.")

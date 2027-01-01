@@ -292,7 +292,7 @@ class EstadoWeb(EstadoV7Mixin):
         }
 
     def aceitar_aviso(self, dados: Dict[str, Any]) -> Dict[str, Any]:
-        marcadas = dados.get("confirmacoes") or {}
+        marcadas = dados.get("confirmacoes") if isinstance(dados.get("confirmacoes"), dict) else {}
         faltando = [chave for chave, _ in CONFIRMACOES if marcadas.get(chave) is not True]
         if faltando:
             raise ErroApi(400, "É preciso confirmar TODOS os pontos do aviso legal para continuar.", faltando=faltando)
@@ -906,7 +906,7 @@ class EstadoWeb(EstadoV7Mixin):
                             "destinatario": str(email.get("destinatario", "")).strip()[:200],
                             "remetente": str(email.get("remetente", "") or "").strip()[:200],
                             "seguranca": "ssl" if email.get("seguranca") == "ssl" else "starttls"}
-            eventos = dados.get("eventos") or {}
+            eventos = dados.get("eventos") if isinstance(dados.get("eventos"), dict) else {}
             for chave in cfg["eventos"]:
                 if chave in eventos:
                     cfg["eventos"][chave] = _bool(eventos[chave])
@@ -1097,7 +1097,7 @@ class EstadoWeb(EstadoV7Mixin):
 
     def restaurar(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         todas = _bool(dados.get("todas"))
-        secoes = [s for s in (dados.get("secoes") or []) if s in SECOES_RESTAURAVEIS]
+        secoes = [s for s in SECOES_RESTAURAVEIS if isinstance(dados.get("secoes"), list) and s in dados["secoes"]]
         if not todas and not secoes:
             raise ErroApi(400, "Marque pelo menos uma seção para restaurar.")
         if not _bool(dados.get("confirmado")):
@@ -1458,9 +1458,8 @@ class EstadoWeb(EstadoV7Mixin):
         return {"ok": True}
 
     def _verificar_ao_abrir(self) -> None:
-        if not (self.settings.get("atualizacoes") or {}).get("verificar_ao_abrir"):
-            return
-        threading.Thread(target=lambda: self.verificar_atualizacao(), name="VerificaVersao", daemon=True).start()
+        from app.core.distribuicao import verificar_ao_abrir
+        verificar_ao_abrir(self.settings, lambda r: self._registrar_evento("versao_nova", r["texto"], "info"))
 
     @staticmethod
     def criar_atalho() -> Dict[str, Any]:
@@ -1491,8 +1490,9 @@ class EstadoWeb(EstadoV7Mixin):
     def validar_etapa_assistente(self, dados: Dict[str, Any]) -> Dict[str, Any]:
         from app.core import configuracao_inicial as ci
         etapa = str(dados.get("etapa", ""))
-        pendentes = [ci.disciplina_de_dados(d)[0] for d in (dados.get("pendentes") or []) if isinstance(d, dict)]
-        r = ci.validar_etapa(etapa, dados.get("dados") or {}, self.disciplinas + pendentes)
+        pendentes = dados.get("pendentes") if isinstance(dados.get("pendentes"), list) else []
+        pendentes = [ci.disciplina_de_dados(d)[0] for d in pendentes if isinstance(d, dict)]
+        r = ci.validar_etapa(etapa, dados.get("dados") if isinstance(dados.get("dados"), dict) else {}, self.disciplinas + pendentes)
         return {"ok": not r["problemas"], **r}
 
     def resumo_assistente(self, dados: Dict[str, Any]) -> Dict[str, Any]:

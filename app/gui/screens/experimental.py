@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from app.experimental import Experimento, listar_experimentos
+from app.gui.responsive import na_tela
 from app.gui.tema import cor
 
 
@@ -96,7 +97,7 @@ class TelaExperimental(ttk.Frame):
             except Exception as e:
                 # Seção 30: uma falha experimental NUNCA pode derrubar o programa principal.
                 resultado = f"❌ O experimento falhou (isso é esperado às vezes — é experimental): {type(e).__name__}: {e}"
-            self.after(0, lambda: self._escrever(widget, resultado))
+            na_tela(self, lambda: self._escrever(widget, resultado))
 
         threading.Thread(target=alvo, daemon=True).start()
 

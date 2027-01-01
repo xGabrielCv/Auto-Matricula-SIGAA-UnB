@@ -12,6 +12,7 @@ from app.core.diagnostics import (
     checar_saude_sistema, checar_tamanho_dados, gerar_relatorio_texto,
 )
 from app.gui.tema import cor
+from app.gui.responsive import na_tela
 
 
 class TelaDiagnostico(ttk.Frame):
@@ -69,7 +70,7 @@ class TelaDiagnostico(ttk.Frame):
             resultados.append(ResultadoChecagem("Conectividade com o SIGAA", False, str(e)))
 
         relatorio = gerar_relatorio_texto(resultados)
-        self.after(0, lambda: self._escrever(relatorio, limpar=True))
+        na_tela(self, lambda: self._escrever(relatorio, limpar=True))
 
     def _rodar_camadas(self):
         self._escrever("Testando conectividade em camadas (Internet → SIGAA → consulta pública → ...)...\n")
@@ -77,7 +78,7 @@ class TelaDiagnostico(ttk.Frame):
         def alvo():
             resultados = asyncio.run(checar_conectividade_em_camadas())
             relatorio = gerar_relatorio_texto(resultados)
-            self.after(0, lambda: self._escrever(relatorio, limpar=True))
+            na_tela(self, lambda: self._escrever(relatorio, limpar=True))
 
         threading.Thread(target=alvo, daemon=True).start()
 

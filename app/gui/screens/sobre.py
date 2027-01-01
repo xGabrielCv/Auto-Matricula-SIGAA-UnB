@@ -6,7 +6,7 @@ import webbrowser
 from tkinter import messagebox, ttk
 
 from app.core.shortcut import GUIA_MANUAL, criar_atalho_area_trabalho, suportado
-from app.gui.responsive import tornar_rolavel
+from app.gui.responsive import tornar_rolavel, na_tela
 from app.versao import URL_REPOSITORIO, VERSAO_APP
 from app.gui.tema import cor
 
@@ -69,7 +69,7 @@ class TelaSobre(ttk.Frame):
 
         def alvo():
             r = verificar_atualizacao()
-            self.after(0, lambda: self.lbl_atualizacao.config(
+            na_tela(self, lambda: self.lbl_atualizacao.config(
                 text=r["texto"] + (f"\n{r['url']}" if r.get("nova") else ""),
                 foreground=cor("#0969da") if r.get("nova") else cor("#57606a")))
 

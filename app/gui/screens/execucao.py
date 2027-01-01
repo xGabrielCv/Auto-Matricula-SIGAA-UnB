@@ -6,7 +6,7 @@ from tkinter import ttk, messagebox
 
 from app.core.config import validar_disciplinas, validar_settings
 from app.gui.opcoes import BlocoOpcoes
-from app.gui.responsive import tornar_rolavel
+from app.gui.responsive import tornar_rolavel, na_tela
 from app.gui.tema import cor
 
 
@@ -239,4 +239,4 @@ class TelaExecucao(ttk.Frame):
                 self.lbl_status.config(text=f"🔴 Encerrado com erro: {erro}", foreground=cor("#cf222e"))
             else:
                 self.lbl_status.config(text="⚪ Parado.", foreground=cor("black"))
-        self.after(0, atualizar)
+        na_tela(self, atualizar)

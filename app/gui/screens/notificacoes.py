@@ -19,7 +19,7 @@ from app.core.config import (
 from app.core.cofre import descricao_armazenamento
 from app.core.textos import TEXTO_AJUDA_ALARME, TEXTO_AJUDA_NTFY, TEXTO_AJUDA_TELEGRAM
 from app.gui.opcoes import BlocoOpcoes
-from app.gui.responsive import tornar_rolavel
+from app.gui.responsive import tornar_rolavel, na_tela
 from app.notifications.alarm import testar_alarme
 from app.notifications.ntfy import testar_ntfy
 from app.notifications.telegram import testar_telegram
@@ -432,4 +432,4 @@ class TelaNotificacoes(ttk.Frame):
                 self.lbl_status.config(text=f"❌ Falha no teste: {erro}")
             else:
                 self.lbl_status.config(text=f"✅ {resultado}")
-        self.after(0, atualizar)
+        na_tela(self, atualizar)

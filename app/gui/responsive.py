@@ -19,7 +19,15 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
-from typing import Tuple
+from typing import Callable, Tuple
+
+
+def na_tela(widget: tk.Misc, funcao: Callable[[], None]) -> None:
+    """Agenda `funcao` na janela a partir de outra thread; se ela já fechou, não há o que atualizar."""
+    try:
+        widget.after(0, funcao)
+    except (RuntimeError, tk.TclError):
+        pass
 
 
 def geometria_responsiva(

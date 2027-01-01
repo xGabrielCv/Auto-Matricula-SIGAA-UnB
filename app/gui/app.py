@@ -39,7 +39,7 @@ from app.gui.screens.sobre import TelaSobre
 from app.gui.screens.v7_telas import TelaCatalogo, TelaDesempenho, TelaMinhaMatricula, TelaPlanejamento
 from app.gui.barra_status import BarraStatus
 from app.gui.disclaimer_dialog import DialogoAvisoLegal
-from app.gui.responsive import aplicar_geometria_responsiva
+from app.gui.responsive import aplicar_geometria_responsiva, na_tela
 from app.gui.tema import cor
 
 
@@ -106,6 +106,9 @@ class SniperApp(tk.Tk):
         self._construir_layout()
         self.protocol("WM_DELETE_WINDOW", self._ao_fechar)
         self._checar_encerramento_anterior()
+        from app.core.distribuicao import verificar_ao_abrir
+        verificar_ao_abrir(self.settings, lambda r: na_tela(self, lambda: self.lbl_versao_nova.config(
+            text=f"🔄 Há uma versão nova: {r['ultima']}")))
         self._talvez_mostrar_assistente_primeira_execucao()
 
     def _talvez_mostrar_assistente_primeira_execucao(self):
@@ -123,7 +126,10 @@ class SniperApp(tk.Tk):
         sidebar.pack_propagate(False)
 
         ttk.Label(sidebar, text="SIGAA Sniper", font=("Segoe UI", 13, "bold")).pack(anchor="w")
-        ttk.Label(sidebar, text=f"Versão {VERSAO_APP}", foreground=cor("#666"), font=("Segoe UI", 8)).pack(anchor="w", pady=(0, 16))
+        ttk.Label(sidebar, text=f"Versão {VERSAO_APP}", foreground=cor("#666"), font=("Segoe UI", 8)).pack(anchor="w")
+        self.lbl_versao_nova = ttk.Label(sidebar, text="", foreground=cor("#0969da"), font=("Segoe UI", 8), cursor="hand2", wraplength=165)
+        self.lbl_versao_nova.pack(anchor="w", pady=(0, 12))
+        self.lbl_versao_nova.bind("<Button-1>", lambda _e: self._mostrar("sobre"))
 
         direita = ttk.Frame(container)
         direita.pack(side="left", fill="both", expand=True)

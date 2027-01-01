@@ -7,12 +7,13 @@ from __future__ import annotations
 import asyncio
 import getpass
 import os
+import re
 import shutil
 import sys
 import textwrap
 
 from app.core.config import (
-    PRESETS_CARGA, Disciplina, analisar_disciplina, aplicar_segredos_notificacao_salvos, carregar_disciplinas,
+    PADROES_SETTINGS, PRESETS_CARGA, Disciplina, analisar_disciplina, aplicar_segredos_notificacao_salvos, carregar_disciplinas,
     existe_segredos_notificacao_salvos,
     carregar_settings, estimar_carga, interpretar_lote, salvar_disciplinas, salvar_settings, validar_disciplinas,
     validar_settings,
@@ -123,6 +124,14 @@ def abrir_conforme_preferencia() -> bool:
     return True
 
 
+_versao_nova = ""  # preenchido em segundo plano, se a pessoa ligou a verificação ao abrir
+
+
+def _guardar_versao_nova(r) -> None:
+    global _versao_nova
+    _versao_nova = f"🔄 Há uma versão nova: {r['ultima']} — {r['url']}\n"
+
+
 def _resumo_atual() -> str:
     """Uma linha com o que está configurado, para não precisar entrar nas telas."""
     settings = carregar_settings()
@@ -131,7 +140,7 @@ def _resumo_atual() -> str:
     carga = estimar_carga(settings["num_workers"], settings["intervalo_busca"], len(ativas),
                           settings.get("protecao", {}).get("limite_req_por_seg", 0))
     credenciais = "preenchidas" if obter_sessao().sigaa.preenchida() else "pedidas ao iniciar"
-    return f"Disciplinas: {quais}\nCarga: {carga['nivel']} · Credenciais: {credenciais}\n"
+    return f"{_versao_nova}Disciplinas: {quais}\nCarga: {carga['nivel']} · Credenciais: {credenciais}\n"
 
 
 def menu_opcoes(*secoes: str, titulo: str, settings=None) -> None:
@@ -139,7 +148,7 @@ def menu_opcoes(*secoes: str, titulo: str, settings=None) -> None:
     from app.core.esquema import ESQUEMA, SECOES_OPCOES, aplicar_opcoes, opcoes_da_secao, texto_opcao, valor_opcao
     proprio = settings is None
     settings = carregar_settings() if proprio else settings
-    lista = opcoes_da_secao(*secoes, terminal=True)
+    lista = opcoes_da_secao(*secoes, todas=True)
     while True:
         cabecalho(titulo)
         for i, o in enumerate(lista, start=1):
@@ -149,7 +158,7 @@ def menu_opcoes(*secoes: str, titulo: str, settings=None) -> None:
         escolha = ler_escolha().lower()
         if escolha in ("v", ""):
             return
-        if not escolha.isdigit() or not 1 <= int(escolha) <= len(lista):
+        if not escolha.isdecimal() or not 1 <= int(escolha) <= len(lista):
             continue
         o = lista[int(escolha) - 1]
         atual = valor_opcao(settings, o.chave)
@@ -161,7 +170,7 @@ def menu_opcoes(*secoes: str, titulo: str, settings=None) -> None:
             chaves = [c for c, _r in o.escolhas]
             valor = chaves[(chaves.index(atual) + 1) % len(chaves)] if atual in chaves else chaves[0]
         else:
-            faixa = f"{ESQUEMA[o.chave].minimo:g} a {ESQUEMA[o.chave].maximo:g}" if o.tipo in ("inteiro", "numero") else "HH:MM"
+            faixa = f"{ESQUEMA[o.chave].minimo:g} a {ESQUEMA[o.chave].maximo:g}" if o.tipo in ("inteiro", "numero") else "HH:MM" if o.tipo == "hora" else "texto"
             valor = input(f"\n{o.rotulo} ({faixa}, ENTER mantém {atual}): ").strip()
             if not valor:
                 continue
@@ -203,6 +212,8 @@ def menu_principal():
     except Exception:
         pass
     _avisar_encerramento_anterior()
+    from app.core.distribuicao import verificar_ao_abrir
+    verificar_ao_abrir(carregar_settings(), _guardar_versao_nova)
     while True:
         cabecalho("")
         print(_resumo_atual())
@@ -290,7 +301,7 @@ def pedir_departamento() -> int:
     if termo.lower() == "l":
         return _listar_departamentos_paginado()
 
-    if termo.isdigit():
+    if termo.isdecimal():
         codigo = int(termo)
         if not codigo_conhecido(codigo):
             print(f"⚠️  Código {codigo} não está na lista de referência conhecida (pode ser novo, ou a lista desatualizada).")
@@ -306,7 +317,7 @@ def pedir_departamento() -> int:
     for i, d in enumerate(encontrados, start=1):
         opcao(f"[{i}] {d.codigo} — {d.nome}")
     escolha = input("\nEscolha o número do departamento (ENTER para cancelar): ").strip()
-    if escolha.isdigit() and 1 <= int(escolha) <= len(encontrados):
+    if escolha.isdecimal() and 1 <= int(escolha) <= len(encontrados):
         return encontrados[int(escolha) - 1].codigo
     return 0
 
@@ -330,7 +341,7 @@ def _listar_departamentos_paginado() -> int:
                 return 0
             inicio += 20
             continue
-        if escolha.isdigit() and 1 <= int(escolha) <= len(todos):
+        if escolha.isdecimal() and 1 <= int(escolha) <= len(todos):
             d = todos[int(escolha) - 1]
             print(f"✔ {d.codigo} — {d.nome}")
             return d.codigo
@@ -376,7 +387,7 @@ def menu_disciplinas():
         opcao(f"[{len(disciplinas) + 6}] Editar disciplina")
 
         escolha = ler_escolha()
-        if not escolha.isdigit():
+        if not escolha.isdecimal():
             continue
         n = int(escolha)
 
@@ -408,12 +419,12 @@ def menu_disciplinas():
                     salvar_disciplinas(disciplinas)
         elif n == len(disciplinas) + 2:
             idx = input("Número da disciplina a remover: ").strip()
-            if idx.isdigit() and 1 <= int(idx) <= len(disciplinas):
+            if idx.isdecimal() and 1 <= int(idx) <= len(disciplinas):
                 disciplinas.pop(int(idx) - 1)
                 salvar_disciplinas(disciplinas)
         elif n == len(disciplinas) + 3:
             idx = input("Número da disciplina para ativar/desativar: ").strip()
-            if idx.isdigit() and 1 <= int(idx) <= len(disciplinas):
+            if idx.isdecimal() and 1 <= int(idx) <= len(disciplinas):
                 disciplinas[int(idx) - 1].ativa = not disciplinas[int(idx) - 1].ativa
                 salvar_disciplinas(disciplinas)
         elif n == len(disciplinas) + 4:
@@ -425,7 +436,7 @@ def menu_disciplinas():
                 salvar_disciplinas(disciplinas)
         elif n == len(disciplinas) + 6:
             idx = input("Número da disciplina a editar: ").strip()
-            if idx.isdigit() and 1 <= int(idx) <= len(disciplinas):
+            if idx.isdecimal() and 1 <= int(idx) <= len(disciplinas):
                 _editar_disciplina(disciplinas, int(idx) - 1)
 
 
@@ -576,6 +587,8 @@ def fluxo_execucao(modo: str):
     if carga["alerta"]:
         print(f"⚠️  {carga['alerta']}")
     print("\nDurante a execução: [Q] parar com segurança · [D] alternar painel/linhas de log")
+    if settings.get("agendar_inicio"):
+        print(f"⏳ Início agendado para {settings['agendar_inicio']} (mude em Configurações → Horários).")
     if not settings["dry_run"]:
         print("\n⚠️  MATRÍCULA REAL: ao achar vaga, o programa confirma a matrícula na sua conta do SIGAA.")
         if input("Digite SIM para iniciar (qualquer outra coisa cancela): ").strip().upper() != "SIM":
@@ -611,7 +624,7 @@ def menu_configuracoes():
             opcao("[2] Disciplinas")
             opcao("[3] Notificações")
             opcao("[4] Velocidade das buscas")
-            opcao("[8] Horários: término automático, janela diária e verificação prévia")
+            opcao("[8] Horários: início e término automáticos, janela diária e verificação prévia")
             opcao("[14] Limite de matrículas e o que abrir ao iniciar o programa")
             opcao("[M] Mais opções (perfis, backup, proteção, alertas, aparência...)")
             opcao("[7] Voltar")
@@ -620,11 +633,13 @@ def menu_configuracoes():
             opcao("[9] Perfis (cenários prontos)")
             opcao("[11] Exportar / importar configuração (backup, sem credenciais)")
             opcao("[12] Restaurar configurações padrão")
+            opcao("[18] Voltar a uma versão anterior das configurações ou disciplinas")
             opcao("[15] Proteção de carga e ritmo das buscas")
             opcao("[16] Alertas de problema")
             opcao("[17] Histórico, painéis, aparência e atualizações")
             opcao("[13] Interface Web e arquivos de log")
             opcao("[10] Atualizar a lista de departamentos")
+            opcao("[19] Endereços do SIGAA")
             opcao("[6] Recursos experimentais")
             opcao("[5] Sobre, repositório oficial e atalho na Área de Trabalho")
             opcao("[V] Voltar")
@@ -639,7 +654,11 @@ def menu_configuracoes():
         elif escolha == "16":
             menu_opcoes("alertas", titulo="Alertas de problema")
         elif escolha == "17":
-            menu_opcoes("historico", "aparencia", titulo="Histórico, painéis e aparência")
+            menu_opcoes("historico", "aparencia", "atualizacoes", titulo="Histórico, painéis, aparência e versão nova")
+        elif escolha == "18":
+            menu_versoes_config()
+        elif escolha == "19":
+            menu_enderecos()
         elif escolha == "8":
             menu_agendamento()
         elif escolha == "9":
@@ -649,7 +668,7 @@ def menu_configuracoes():
         elif escolha == "12":
             menu_restaurar_padroes()
         elif escolha == "13":
-            menu_web_e_logs()
+            menu_opcoes("web", "registros", titulo="Interface Web e arquivos de log")
         elif escolha == "10":
             from app.core.departamentos import atualizar_departamentos, info_lista
             print("\nConsultando a página pública do SIGAA (sem login)...")
@@ -682,11 +701,15 @@ def menu_agendamento():
     from app.core.regras import DIAS, descrever_janela
     settings = carregar_settings()
     janela = dict(settings.get("janela") or {})
-    cabecalho("Término, janela, relógio e verificação prévia")
+    cabecalho("Início, término, janela, relógio e verificação prévia")
+    print(f"Início automático atual: {settings.get('agendar_inicio') or 'nenhum (começa na hora)'}")
     print(f"Término automático atual: {settings.get('agendar_fim') or 'nenhum'}")
     print(f"Janela diária atual: {descrever_janela(janela)}")
     print(f"Relógio do SIGAA no agendamento: {'sim' if settings.get('agendamento_relogio_sigaa') else 'não'}")
     print(f"Verificação prévia: {'sim' if settings.get('verificacao_previa', True) else 'não'}\n")
+    inicio = input("Começar automaticamente em (DD/MM/AAAA HH:MM:SS, '-' para nenhum, ENTER mantém): ").strip()
+    if inicio:
+        settings["agendar_inicio"] = None if inicio == "-" else inicio
     fim = input("Encerrar automaticamente em (DD/MM/AAAA HH:MM:SS, '-' para nenhum, ENTER mantém): ").strip()
     if fim == "-":
         settings["agendar_fim"] = None
@@ -733,7 +756,7 @@ def menu_experimental():
         opcao(f"[{len(experimentos) + 1}] Voltar")
 
         escolha = ler_escolha()
-        if not escolha.isdigit():
+        if not escolha.isdecimal():
             continue
         n = int(escolha)
         if n == len(experimentos) + 1:
@@ -924,7 +947,7 @@ def menu_notificacoes():
                     else:
                         print("❌ Valor fora do intervalo — mantido o anterior.")
                         pausar()
-                elif escolhida.isdigit() and 1 <= int(escolhida) <= len(chaves):
+                elif escolhida.isdecimal() and 1 <= int(escolhida) <= len(chaves):
                     chave = chaves[int(escolhida) - 1]
                     cfg["eventos"][chave] = not cfg["eventos"].get(chave, False)
         elif escolha == "5":
@@ -995,7 +1018,7 @@ def menu_avancado():
         settings["intervalo_busca"] = preset["intervalo_busca"]
         print(f"Perfil {preset['rotulo']} aplicado.")
     else:
-        if novo.isdigit():
+        if novo.isdecimal():
             settings["num_workers"] = int(novo)
 
         print(f"\nIntervalo de busca atual (segundos): {settings['intervalo_busca']}")
@@ -1008,7 +1031,7 @@ def menu_avancado():
 
     print(f"\nTimeout de requisição atual (segundos): {settings['timeout_req']}")
     novo = input("Novo timeout (ENTER para manter): ").strip()
-    if novo.isdigit():
+    if novo.isdecimal():
         settings["timeout_req"] = int(novo)
 
     problemas = validar_settings(settings)
@@ -1110,7 +1133,7 @@ def menu_assistente():
                         print("   ✅ Aplicado (vale na próxima execução).")
             pausar()
             continue
-        if not (escolha.isdigit() and 1 <= int(escolha) <= len(chaves)):
+        if not (escolha.isdecimal() and 1 <= int(escolha) <= len(chaves)):
             continue
         r = diagnosticar(chaves[int(escolha) - 1], settings, carregar_disciplinas(), obter_sessao().sigaa,
                          **_contexto_ultima_execucao())
@@ -1140,7 +1163,7 @@ def menu_paginas_capturadas():
         escolha = ler_escolha("Número para ver como texto").lower()
         if escolha == "v" or not escolha:
             return
-        if escolha.isdigit() and 1 <= int(escolha) <= len(dumps):
+        if escolha.isdecimal() and 1 <= int(escolha) <= len(dumps):
             lido = ler_dump(dumps[int(escolha) - 1]["nome"], obter_sessao().sigaa)
             if lido:
                 cabecalho(lido["motivo_texto"])
@@ -1195,7 +1218,7 @@ def menu_exportar_importar():
             print(f"\nDisciplinas válidas: {resumo['qtd_disciplinas']} · configurações: {'sim' if resumo['tem_settings'] else 'não'}")
             if input("Aplicar agora? (s/N): ").strip().lower() == "s":
                 importar_configuracao(caminho)
-                print("✅ Importado (dá para desfazer em Versões anteriores, na interface gráfica ou na Web).")
+                print("✅ Importado (dá para desfazer em Mais opções → Voltar a uma versão anterior).")
     else:
         return
     pausar()
@@ -1210,7 +1233,7 @@ def menu_restaurar_padroes():
     opcao(f"[{len(SECOES_RESTAURAVEIS) + 1}] TUDO")
     opcao("[V] Voltar")
     escolha = ler_escolha().lower()
-    if not escolha.isdigit() or not 1 <= int(escolha) <= len(SECOES_RESTAURAVEIS) + 1:
+    if not escolha.isdecimal() or not 1 <= int(escolha) <= len(SECOES_RESTAURAVEIS) + 1:
         return
     secoes = None if int(escolha) == len(SECOES_RESTAURAVEIS) + 1 else [SECOES_RESTAURAVEIS[int(escolha) - 1]]
     if input(f"Restaurar {'TUDO' if secoes is None else secoes[0]} para o padrão? (s/N): ").strip().lower() == "s":
@@ -1219,40 +1242,70 @@ def menu_restaurar_padroes():
     pausar()
 
 
-def menu_web_e_logs():
-    """Sugestão 013: Interface Web (porta, endereço, expiração) e retenção de logs pelo terminal."""
-    settings = carregar_settings()
-    web, logs, audit = settings["web"], settings["logs"], settings["json_audit"]
-    cabecalho("Interface Web e arquivos de log")
-    print("ENTER mantém o valor atual.\n")
+def menu_enderecos():
+    """Endereços do SIGAA: os mesmos cinco da Web e da interface gráfica."""
+    from app.core.esquema import ROTULOS_URLS
+    from app.core.seguranca_config import testar_urls
+    while True:
+        settings = carregar_settings()
+        cabecalho("Endereços do SIGAA")
+        print("⚠️  Só altere se souber o que está fazendo: um valor errado impede o programa de funcionar.\n")
+        chaves = list(ROTULOS_URLS)
+        for i, chave in enumerate(chaves, start=1):
+            opcao(f"[{i}] {ROTULOS_URLS[chave]}: {settings['urls'].get(chave, '')}")
+        opcao("[T] Testar os endereços (sem login)")
+        opcao("[P] Voltar aos endereços oficiais")
+        opcao("[V] Voltar")
+        escolha = ler_escolha().lower()
+        if escolha in ("v", ""):
+            return
+        if escolha == "t":
+            for r in testar_urls(settings["urls"]):
+                print(f"  {'✅' if r['ok'] else '❌'} {ROTULOS_URLS.get(r['nome'], r['nome'])}: {r['texto']}")
+            pausar()
+            continue
+        if escolha == "p":
+            novas = dict(PADROES_SETTINGS["urls"])
+        elif escolha.isdecimal() and 1 <= int(escolha) <= len(chaves):
+            valor = input(f"\nNovo endereço de {ROTULOS_URLS[chaves[int(escolha) - 1]]} (ENTER mantém): ").strip()
+            if not valor:
+                continue
+            novas = {**settings["urls"], chaves[int(escolha) - 1]: valor}
+        else:
+            continue
+        settings["urls"] = novas
+        problemas = validar_settings(settings)
+        if problemas:
+            print("\n❌ " + "\n❌ ".join(problemas))
+        elif input("Salvar os novos endereços? (s/N): ").strip().lower() == "s":
+            salvar_settings(settings)
+            print("✅ Salvo.")
+        pausar()
 
-    def pedir(rotulo, atual, conversor=int):
-        texto = input(f"{rotulo} [{atual}]: ").strip()
-        if not texto:
-            return atual
+
+def menu_versoes_config():
+    """Volta configurações ou disciplinas para uma versão guardada antes de cada alteração."""
+    from app.core.config import listar_versoes_config, restaurar_versao_config
+    versoes = listar_versoes_config()[:20]
+    cabecalho("Versões anteriores")
+    print("Cada alteração guarda a versão anterior. Restaurar também guarda a atual, então dá para desfazer.\n")
+    if not versoes:
+        print("(nenhuma versão guardada ainda)")
+        pausar()
+        return
+    for i, v in enumerate(versoes, start=1):
+        opcao(f"[{i:>2}] {v['quando']}  {v['tipo_rotulo']:<14} {v['resumo']}")
+    opcao("[V] Voltar")
+    escolha = ler_escolha().lower()
+    if not escolha.isdecimal() or not 1 <= int(escolha) <= len(versoes):
+        return
+    v = versoes[int(escolha) - 1]
+    if input(f"Voltar {v['tipo_rotulo'].lower()} para {v['quando']}? (s/N): ").strip().lower() == "s":
         try:
-            return conversor(texto)
-        except ValueError:
-            print("  (valor inválido — mantido)")
-            return atual
-
-    web["host"] = pedir("Endereço da Interface Web (127.0.0.1 = só este computador)", web["host"], str)
-    web["porta"] = pedir("Porta da Interface Web", web["porta"])
-    web["expirar_inatividade_min"] = pedir("Encerrar a sessão Web após N minutos sem uso (0 = nunca)", web.get("expirar_inatividade_min", 0))
-    logs["arquivos_mantidos"] = pedir("Dumps de debug mantidos", logs["arquivos_mantidos"])
-    audit["tamanho_max_mb"] = pedir("Tamanho máximo do log principal (MB)", audit["tamanho_max_mb"])
-    audit["arquivos_mantidos"] = pedir("Arquivos antigos do log principal mantidos", audit["arquivos_mantidos"])
-    atual = "s" if settings.get("carregar_ultima_execucao") else "n"
-    resposta = input(f"Web/interface gráfica: carregar os dados da última execução ao abrir? (s/n) [{atual}]: ").strip().lower()
-    settings["carregar_ultima_execucao"] = (resposta or atual) == "s"
-    problemas = validar_settings(settings)
-    if problemas:
-        print("\nNão salvo — corrija:")
-        for p in problemas:
-            print(f"  • {p}")
-    else:
-        salvar_settings(settings)
-        print("\n✅ Salvo. Mudanças na Interface Web valem na próxima vez que ela for aberta.")
+            restaurar_versao_config(v["id"])
+            print("✅ Restaurado.")
+        except ValueError as e:
+            print(f"❌ {e}")
     pausar()
 
 
@@ -1282,11 +1335,11 @@ def menu_perfis():
             pausar()
         elif escolha == "a":
             numero = input("Número do perfil a apagar: ").strip()
-            if numero.isdigit() and 1 <= int(numero) <= len(perfis):
+            if numero.isdecimal() and 1 <= int(numero) <= len(perfis):
                 apagar_perfil(perfis[int(numero) - 1]["arquivo"])
                 print("✅ Perfil apagado.")
                 pausar()
-        elif escolha.isdigit() and 1 <= int(escolha) <= len(perfis):
+        elif escolha.isdecimal() and 1 <= int(escolha) <= len(perfis):
             p = perfis[int(escolha) - 1]
             print(f"\n{p['resumo']}. O DRY RUN continua como está.")
             if input(f"Aplicar \"{p['nome']}\"? (s/N): ").strip().lower() == "s":
@@ -1311,6 +1364,27 @@ def menu_acoes_registradas():
     pausar()
 
 
+def _horarios_com_mais_vagas(itens) -> None:
+    from app.core.regras import descrever_janela
+    cabecalho("Horários com mais vagas")
+    print("Estatística do seu próprio histórico, não uma garantia: vagas podem surgir em outros horários.\n")
+    if not itens:
+        print("Nenhuma vaga registrada no período.")
+    for i, item in enumerate(itens, start=1):
+        print(f"  [{i}] {item['texto']}")
+    usaveis = [str(i) for i, item in enumerate(itens, start=1) if item["suficiente"]]
+    if not usaveis:
+        pausar()
+        return
+    n = input(f"\nBuscar só num desses horários? Número ({', '.join(usaveis)}; ENTER = não): ").strip()
+    if n in usaveis:
+        settings = carregar_settings()
+        settings["janela"] = itens[int(n) - 1]["sugestao"]
+        salvar_settings(settings)
+        print(f"✅ Janela diária: {descrever_janela(settings['janela'])}. Fora dela as buscas ficam pausadas.")
+        pausar()
+
+
 def menu_historico():
     """Fase 3 (061/049) no terminal: execuções gravadas, relatório de cada uma e exportação CSV."""
     from datetime import datetime
@@ -1320,9 +1394,21 @@ def menu_historico():
     from app.utils.paths import pasta_data
 
     historico.importar_relatorios_antigos()
+    dias, disciplina = None, None
+
+    def exportar(nome, conteudo):
+        pasta = os.path.join(pasta_data(), "exportacoes")
+        os.makedirs(pasta, exist_ok=True)
+        destino = os.path.join(pasta, f"{nome}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv")
+        with open(destino, "w", encoding="utf-8", newline="") as f:
+            f.write(conteudo)
+        print(f"\n✅ Exportado para: {destino}")
+        pausar()
     while True:
         cabecalho("Histórico de execuções (últimas 20)")
-        execucoes = historico.listar_execucoes(limite=20)
+        if dias or disciplina:
+            print(f"Filtro: {disciplina or 'todas as disciplinas'} · {f'últimos {dias} dias' if dias else 'todo o período'}\n")
+        execucoes = historico.listar_execucoes(dias, disciplina, limite=20)
         if not execucoes:
             print("(nenhuma execução gravada ainda — cada execução encerrada entra aqui automaticamente)")
         for i, e in enumerate(execucoes, start=1):
@@ -1330,8 +1416,13 @@ def menu_historico():
             minutos = int((e["duracao_seg"] or 0) // 60)
             opcao(f"[{i:>2}] {datetime.fromtimestamp(e['inicio']).strftime('%d/%m/%Y %H:%M')}  {minutos // 60}h{minutos % 60:02d}m  "
                   f"{modo:<14} {MOTIVOS_FIM.get(e['motivo_fim'], '—'):<46.46} buscas {e['requisicoes']:>6} · vagas {e['vagas_vistas']}")
-        opcao("[E] Exportar tudo em CSV")
+        opcao("[F] Filtrar por disciplina e período")
+        opcao("[C] Comparar duas execuções")
+        opcao("[H] Horários com mais vagas")
+        opcao("[E] Exportar execuções em CSV")
+        opcao("[L] Exportar vagas vistas em CSV")
         opcao("[A] Ações registradas")
+        opcao("[X] Apagar todo o histórico")
         opcao("[V] Voltar")
         escolha = ler_escolha("Número para ver o relatório").lower()
         if escolha == "v":
@@ -1340,14 +1431,27 @@ def menu_historico():
             menu_acoes_registradas()
             continue
         if escolha == "e":
-            pasta = os.path.join(pasta_data(), "exportacoes")
-            os.makedirs(pasta, exist_ok=True)
-            destino = os.path.join(pasta, f"historico_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv")
-            with open(destino, "w", encoding="utf-8", newline="") as f:
-                f.write(historico.exportar_execucoes("csv"))
-            print(f"\n✅ Exportado para: {destino}")
+            exportar("historico", historico.exportar_execucoes("csv", dias, disciplina))
+        elif escolha == "l":
+            exportar("vagas", historico.exportar_leituras_vagas("csv", dias, disciplina))
+        elif escolha == "f":
+            print("Disciplinas no histórico: " + (", ".join(historico.disciplinas_no_historico()) or "nenhuma"))
+            disciplina = input("Disciplina (ex: FGA0211-01; ENTER = todas): ").strip().upper() or None
+            texto = input("Últimos quantos dias (ENTER = todo o período): ").strip()
+            dias = min(int(texto), 3650) or None if texto.isdecimal() else None
+        elif escolha == "c":
+            numeros = [int(n) for n in re.findall(r"[0-9]+", input("Números das duas execuções (ex: 1 3): "))]
+            ids = [execucoes[n - 1]["id"] for n in numeros if 1 <= n <= len(execucoes)]
+            print("\n" + historico.texto_comparar(ids))
             pausar()
-        elif escolha.isdigit() and 1 <= int(escolha) <= len(execucoes):
+        elif escolha == "h":
+            _horarios_com_mais_vagas(historico.janelas_provaveis(dias or 365, disciplina or ""))
+        elif escolha == "x":
+            if input("Apagar TODO o histórico? Isso não pode ser desfeito. (s/N): ").strip().lower() == "s":
+                historico.apagar_tudo()
+                print("✅ Histórico apagado.")
+            pausar()
+        elif escolha.isdecimal() and 1 <= int(escolha) <= len(execucoes):
             detalhe = historico.obter_execucao(execucoes[int(escolha) - 1]["id"])
             cabecalho("Relatório da execução")
             print(texto_relatorio(detalhe["resumo"]) if detalhe else "Execução não encontrada.")
@@ -1384,7 +1488,7 @@ def menu_eventos():
             for i, c in enumerate(CATEGORIAS, start=1):
                 print(f"  [{i}] {c}")
             n = input("Categoria: ").strip()
-            categoria = CATEGORIAS[int(n) - 1] if n.isdigit() and 1 <= int(n) <= len(CATEGORIAS) else ""
+            categoria = CATEGORIAS[int(n) - 1] if n.isdecimal() and 1 <= int(n) <= len(CATEGORIAS) else ""
         elif escolha == "3":
             texto, categoria = "", ""
         elif escolha == "5":
@@ -1466,7 +1570,7 @@ def _sub_catalogo_terminal(cat_mod):
                 existentes = {d.chave() for d in disciplinas}
                 add = 0
                 for p in sel.split(","):
-                    if p.strip().isdigit():
+                    if p.strip().isdecimal():
                         i = int(p.strip()) - 1
                         if 0 <= i < len(r["itens"]):
                             t = r["itens"][i]
@@ -1487,7 +1591,7 @@ def _sub_catalogo_terminal(cat_mod):
             disciplinas = carregar_disciplinas()
             padrao = sorted({d.departamento for d in disciplinas if d.departamento > 0}) or [508, 518, 673]
             raw = input(f"IDs dos departamentos (ENTER = {','.join(map(str, padrao))}): ").strip()
-            deptos = [int(x) for x in raw.split(",") if x.strip().isdigit()] if raw else padrao
+            deptos = [int(x) for x in raw.split(",") if x.strip().isdecimal()] if raw else padrao
             print(f"Atualizando {len(deptos)} departamento(s) do portal público do SIGAA...")
             try:
                 res = asyncio.run(cat_mod.atualizar_catalogo_sigaa(deptos))
@@ -1634,7 +1738,7 @@ def _sub_operacoes_terminal(ops_mod, mat_mod):
             pausar()
         elif esc == "2":
             n = input("Número da operação para executar: ").strip()
-            if n.isdigit() and 1 <= int(n) <= len(ops):
+            if n.isdecimal() and 1 <= int(n) <= len(ops):
                 o = ops[int(n) - 1]
                 print("\nRiscos e verificações:")
                 for r in o.get("riscos") or []:
@@ -1648,7 +1752,7 @@ def _sub_operacoes_terminal(ops_mod, mat_mod):
             pausar()
         elif esc == "3":
             n = input("Número da operação para cancelar: ").strip()
-            if n.isdigit() and 1 <= int(n) <= len(ops):
+            if n.isdecimal() and 1 <= int(n) <= len(ops):
                 try:
                     ops_mod.cancelar_operacao(ops[int(n) - 1]["id"])
                     print("✅ Operação cancelada.")
@@ -1657,7 +1761,7 @@ def _sub_operacoes_terminal(ops_mod, mat_mod):
             pausar()
         elif esc == "4":
             n = input("Número da operação para reconciliar: ").strip()
-            if n.isdigit() and 1 <= int(n) <= len(ops):
+            if n.isdecimal() and 1 <= int(n) <= len(ops):
                 try:
                     res = ops_mod.reconciliar_operacao(ops[int(n) - 1]["id"], conta_hash=conta)
                     print(f"[{res['estado_rotulo']}] {res['mensagem']}")
@@ -1673,6 +1777,75 @@ def _sub_operacoes_terminal(ops_mod, mat_mod):
             pausar()
 
 
+def _itens_do_plano(plan_mod, plano) -> None:
+    while True:
+        cabecalho(f"Disciplinas de '{plano['nome']}'")
+        itens = plano.get("itens") or []
+        for i, it in enumerate(itens, start=1):
+            turmas = ", ".join([*it["turmas_principais"], *(f"{t} (alternativa)" for t in it["turmas_alternativas"])]) or "todas"
+            print(f"  [{i}] {it['codigo']} · turmas: {turmas} · prioridade {it['prioridade']}{' · obrigatória' if it['obrigatoria'] else ''}")
+        opcao("[número] Editar")
+        opcao("[A] Adicionar")
+        opcao("[R] Remover")
+        opcao("[V] Voltar")
+        escolha = ler_escolha().lower()
+        if escolha in ("v", ""):
+            return
+        if escolha == "r":
+            n = input("Número da disciplina: ").strip()
+            if not n.isdecimal() or not 1 <= int(n) <= len(itens):
+                continue
+            itens = [it for i, it in enumerate(itens, start=1) if i != int(n)]
+        elif escolha == "a" or (escolha.isdecimal() and 1 <= int(escolha) <= len(itens)):
+            item = {} if escolha == "a" else dict(itens[int(escolha) - 1])
+            if escolha == "a":
+                item["codigo"] = input("Código (ex: CIC0090): ").strip().upper()
+                if not item["codigo"]:
+                    continue
+            turmas = input("Turmas, a principal primeiro (ex: 01,02; '-' = todas; ENTER mantém): ").strip()
+            if turmas:
+                lista = [] if turmas == "-" else plan_mod.lista_de_texto(turmas)
+                item["turmas_principais"], item["turmas_alternativas"] = lista[:1], lista[1:]
+            prioridade = input("Prioridade [A]lta, [N]ormal ou [B]aixa (ENTER mantém): ").strip().lower()
+            item["prioridade"] = {"a": "alta", "n": "normal", "b": "baixa"}.get(prioridade[:1], item.get("prioridade", "normal"))
+            obrigatoria = input("Obrigatória? [s/n, ENTER mantém]: ").strip().lower()
+            if obrigatoria in ("s", "n"):
+                item["obrigatoria"] = obrigatoria == "s"
+            itens = [it for it in itens if it["codigo"] != item["codigo"]] + [item]
+        else:
+            continue
+        plano = plan_mod.salvar_plano({**plano, "itens": itens})
+
+
+def _preferencias_do_plano(plan_mod, plano) -> None:
+    simples = {"carga_max_creditos": "Máximo de créditos", "minimizar_dias": "Menos dias no campus",
+               "minimizar_janelas": "Menos tempo vago entre aulas", "respeitar_prerequisitos": "Conferir pré-requisitos"}
+    chaves = [*simples, *plan_mod.PREFERENCIAS_EM_LISTA]
+    while True:
+        cabecalho(f"Preferências de '{plano['nome']}'")
+        prefs = {**plan_mod.PREFERENCIAS_PADRAO, **(plano.get("preferencias") or {})}
+        for i, chave in enumerate(chaves, start=1):
+            valor = prefs[chave]
+            texto = ("sim" if valor else "não") if isinstance(valor, bool) else (", ".join(valor) or "nenhum") if isinstance(valor, list) else valor
+            opcao(f"[{i}] {simples.get(chave) or plan_mod.PREFERENCIAS_EM_LISTA[chave]}: {texto}")
+        opcao("[V] Voltar")
+        escolha = ler_escolha().lower()
+        if escolha in ("v", ""):
+            return
+        if not escolha.isdecimal() or not 1 <= int(escolha) <= len(chaves):
+            continue
+        chave = chaves[int(escolha) - 1]
+        if isinstance(prefs[chave], bool):
+            prefs[chave] = not prefs[chave]
+        else:
+            texto = input("Novo valor (separe por vírgula; '-' limpa; ENTER mantém): " if isinstance(prefs[chave], list)
+                          else "Máximo de créditos (1 a 60; ENTER mantém): ").strip()
+            if not texto or (chave == "carga_max_creditos" and not (texto.isdecimal() and 1 <= int(texto) <= 60)):
+                continue
+            prefs[chave] = int(texto) if chave == "carga_max_creditos" else [] if texto == "-" else plan_mod.lista_de_texto(texto)
+        plano = plan_mod.salvar_plano({**plano, "preferencias": prefs})
+
+
 def _sub_planejamento_terminal(plan_mod, mat_mod):
     while True:
         planos = plan_mod.carregar_planos()
@@ -1686,10 +1859,42 @@ def _sub_planejamento_terminal(plan_mod, mat_mod):
         opcao("[3] Aplicar plano ao monitoramento")
         opcao("[4] Duplicar")
         opcao("[5] Remover")
+        opcao("[6] Disciplinas do plano (turmas, prioridade e obrigatória)")
+        opcao("[7] Preferências do plano (créditos, professores, horários...)")
+        opcao("[8] Exportar plano (JSON)")
+        opcao("[9] Importar plano (JSON)")
         opcao("[0] Voltar")
         esc = ler_escolha()
         if esc in ("0", ""):
             return
+        if esc in ("6", "7", "8") and planos:
+            n = input("Número do plano: ").strip() if len(planos) > 1 else "1"
+            if not n.isdecimal() or not 1 <= int(n) <= len(planos):
+                continue
+            plano = planos[int(n) - 1]
+            if esc == "6":
+                _itens_do_plano(plan_mod, plano)
+            elif esc == "7":
+                _preferencias_do_plano(plan_mod, plano)
+            else:
+                from app.utils.paths import pasta_data
+                pasta = os.path.join(pasta_data(), "exportacoes")
+                os.makedirs(pasta, exist_ok=True)
+                destino = os.path.join(pasta, f"plano_{plano['id']}.json")
+                with open(destino, "w", encoding="utf-8") as f:
+                    f.write(plan_mod.exportar_plano_json(plano["id"]))
+                print(f"✅ Exportado para: {destino}")
+                pausar()
+            continue
+        if esc == "9":
+            caminho = input("Caminho do arquivo .json: ").strip().strip('"')
+            try:
+                with open(caminho, "r", encoding="utf-8") as f:
+                    print(f"✅ Plano '{plan_mod.importar_plano_json(f.read())['nome']}' importado.")
+            except (OSError, ValueError) as e:
+                print(f"❌ Não importado: {e}")
+            pausar()
+            continue
         if esc == "1":
             nome = input("Nome do plano: ").strip() or "Plano Terminal"
             cods = [c.strip().upper() for c in input("Códigos separados por vírgula (ex: CIC0090, FGA0158): ").split(",") if c.strip()]
@@ -1699,7 +1904,7 @@ def _sub_planejamento_terminal(plan_mod, mat_mod):
             pausar()
         elif esc == "2" and planos:
             n = input("Número do plano: ").strip()
-            if n.isdigit() and 1 <= int(n) <= len(planos):
+            if n.isdecimal() and 1 <= int(n) <= len(planos):
                 snap = mat_mod.carregar_snapshot()
                 res = plan_mod.otimizar_plano(planos[int(n) - 1], grade_fixa=snap.get("disciplinas") or (), cumpridas=snap.get("cumpridas") or ())
                 est = res["estatisticas"]
@@ -1712,7 +1917,7 @@ def _sub_planejamento_terminal(plan_mod, mat_mod):
             pausar()
         elif esc == "3" and planos:
             n = input("Número do plano para aplicar ao monitoramento: ").strip()
-            if n.isdigit() and 1 <= int(n) <= len(planos):
+            if n.isdecimal() and 1 <= int(n) <= len(planos):
                 snap = mat_mod.carregar_snapshot()
                 conv = plan_mod.converter_plano_para_motor(planos[int(n) - 1], matriculadas=snap.get("disciplinas") or ())
                 novas = conv["disciplinas"]
@@ -1733,13 +1938,13 @@ def _sub_planejamento_terminal(plan_mod, mat_mod):
             pausar()
         elif esc == "4" and planos:
             n = input("Número do plano para duplicar: ").strip()
-            if n.isdigit() and 1 <= int(n) <= len(planos):
+            if n.isdecimal() and 1 <= int(n) <= len(planos):
                 c = plan_mod.duplicar_plano(planos[int(n) - 1]["id"])
                 print(f"✅ Duplicado como '{c['nome']}'.")
             pausar()
         elif esc == "5" and planos:
             n = input("Número do plano para remover: ").strip()
-            if n.isdigit() and 1 <= int(n) <= len(planos):
+            if n.isdecimal() and 1 <= int(n) <= len(planos):
                 plan_mod.remover_plano(planos[int(n) - 1]["id"])
                 print("✅ Plano removido.")
             pausar()
@@ -1786,21 +1991,35 @@ def _sub_desempenho_terminal(bench_mod, obter_monitor_recursos, pasta_data):
     while True:
         rec = obter_monitor_recursos().amostrar_pronto()
         app_m, sys_m, arm = ({k: "—" if v is None else v for k, v in rec[g].items()} for g in ("app", "sistema", "armazenamento"))
+        def cpu(valor):
+            return "medindo" if valor == "—" else f"{valor}%"
         cabecalho("⚡ Desempenho & Benchmarks (100% Simulado)")
-        print(f"SIGAA Sniper (PID {rec['pid']}): RAM={app_m['ram_atual_mb']} MB (pico={app_m['ram_pico_mb']} MB) | CPU={app_m['cpu_atual_pct']}% | Threads={app_m['threads']}")
+        print(f"SIGAA Sniper (PID {rec['pid']}): RAM={app_m['ram_atual_mb']} MB (pico={app_m['ram_pico_mb']} MB) | CPU={cpu(app_m['cpu_atual_pct'])} | Threads={app_m['threads']}")
         if rec["sistema"].get("ram"):
-            print(f"Computador: RAM={sys_m['ram']['usada_mb']}/{sys_m['ram']['total_mb']} MB ({sys_m['ram']['percentual']}%) | CPU={sys_m['cpu_total_pct']}%")
+            print(f"Computador: RAM={sys_m['ram']['usada_mb']}/{sys_m['ram']['total_mb']} MB ({sys_m['ram']['percentual']}%) | CPU={cpu(sys_m['cpu_total_pct'])}")
         print(f"Armazenamento: Hist={arm['historico_mb']} MB | Cat={arm['catalogo_mb']} MB | Bench={arm['benchmarks_mb']} MB | Logs={arm['logs_mb']} MB")
         opcao("[1] Benchmark Rápido")
         opcao("[2] Benchmark Padrão")
         opcao("[3] Comparar último c/ v6.2.0")
         opcao("[4] Exportar último CSV")
+        opcao("[5] Benchmark mais longo (completo, estabilidade ou longa duração)")
+        opcao("[6] Apagar os resultados guardados")
         opcao("[0] Voltar")
         esc = ler_escolha()
         if esc in ("0", ""):
             return
-        if esc in ("1", "2"):
-            perfil = "rapido" if esc == "1" else "padrao"
+        if esc == "6":
+            if input("Apagar todos os benchmarks guardados? (s/N): ").strip().lower() == "s":
+                print(f"✅ {bench_mod.apagar_benchmarks()} resultado(s) apagado(s).")
+            pausar()
+            continue
+        if esc == "5":
+            esc = {"c": "completo", "e": "estabilidade", "l": "longa_duracao"}.get(
+                input("[C] Completo, [E] Estabilidade ou [L] Longa duração (ENTER cancela): ").strip().lower(), "")
+            if not esc:
+                continue
+        if esc in ("1", "2", "completo", "estabilidade", "longa_duracao"):
+            perfil = {"1": "rapido", "2": "padrao"}.get(esc, esc)
             print(f"Executando benchmark '{perfil}' contra SIGAA simulado...")
             res = bench_mod.executar_benchmark(perfil=perfil)
             print(f"\n✅ {res['id']} concluído em {res['duracao_seg']}s ({res['status']}):")

@@ -92,6 +92,13 @@ def _janela(valor: str) -> Optional[int]:
         return None
 
 
+def _inteiro(valor: str, padrao: int = 0) -> int:
+    try:
+        return int(valor or padrao)
+    except ValueError:
+        return padrao
+
+
 def _janela_dias(q) -> Optional[int]:
     """Filtro de período do histórico em dias (vazio/0 = tudo), limitado a 10 anos."""
     try:
@@ -175,7 +182,7 @@ def _montar_rotas(e: EstadoWeb):
 
         _Rota("GET", r"/api/dashboard", lambda _m, q, _d: e.dashboard(
             _janela(q.get("janela", [""])[0]), q.get("series", ["0"])[0] == "1")),
-        _Rota("GET", r"/api/logs", lambda _m, q, _d: e.logs(int(q.get("desde", ["0"])[0] or 0))),
+        _Rota("GET", r"/api/logs", lambda _m, q, _d: e.logs(_inteiro(q.get("desde", ["0"])[0]))),
         _Rota("GET", r"/api/historico", lambda _m, q, _d: e.historico(_janela_dias(q), q.get("disciplina", [""])[0])),
         _Rota("GET", r"/api/historico/execucao/([A-Za-z0-9_-]{1,64})", lambda m, _q, _d: e.detalhe_historico(m.group(1))),
         _Rota("GET", r"/api/historico/comparar", lambda _m, q, _d: e.comparar_historico(q.get("ids", [""])[0])),

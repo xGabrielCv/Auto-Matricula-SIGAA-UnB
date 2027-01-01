@@ -493,6 +493,27 @@ def exportar_execucoes(formato: str, dias: Optional[int] = None, disciplina: Opt
     return para_csv(execucoes, COLUNAS_EXECUCOES)
 
 
+def texto_comparar(ids: List[str]) -> str:
+    """Duas execuções lado a lado, para a janela e o terminal."""
+    itens = comparar(ids)
+    if len(itens) != 2:
+        return "Escolha duas execuções do histórico para comparar."
+
+    def numero(valor: Any, casas: int = 0, sufixo: str = "") -> str:
+        return "—" if valor is None else f"{valor:.{casas}f}{sufixo}".replace(".", ",")
+    linhas = [f"{'':<26}{'A':>18}{'B':>18}"]
+    inicio = [datetime.strptime(i["resumo"]["inicio"], "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M") for i in itens]
+    linhas.append(f"{'Início':<26}{inicio[0]:>18}{inicio[1]:>18}")
+    for rotulo, chave, casas, fator, sufixo in (
+            ("Duração", "duracao_seg", 0, 1 / 60, " min"), ("Workers", "num_workers", 0, 1, ""),
+            ("Intervalo entre buscas", "intervalo_busca", 2, 1, " s"), ("Buscas por segundo", "buscas_por_seg", 1, 1, ""),
+            ("Tempo de resposta médio", "latencia_media", 0, 1, " ms"), ("Taxa de erro", "taxa_erro", 1, 100, "%"),
+            ("Vagas vistas", "vagas_vistas", 0, 1, ""), ("Tentativas de matrícula", "tentativas", 0, 1, ""), ("Erros", "erros", 0, 1, "")):
+        a, b = (i["indicadores"].get(chave) for i in itens)
+        linhas.append(f"{rotulo:<26}" + "".join(f"{numero(None if v is None else v * fator, casas, sufixo):>18}" for v in (a, b)))
+    return "\n".join(linhas)
+
+
 def exportar_leituras_vagas(formato: str, dias: Optional[int] = None, disciplina: Optional[str] = None) -> str:
     condicoes, parametros = [], []
     if dias:

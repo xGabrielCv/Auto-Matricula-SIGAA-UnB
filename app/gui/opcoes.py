@@ -10,10 +10,10 @@ from app.gui.tema import cor
 
 
 class BlocoOpcoes(ttk.Frame):
-    def __init__(self, parent, obter_settings: Callable[[], Dict[str, Any]], *secoes: str):
+    def __init__(self, parent, obter_settings: Callable[[], Dict[str, Any]], *secoes: str, todas: bool = False):
         super().__init__(parent)
         self._settings = obter_settings
-        self._opcoes = opcoes_da_secao(*secoes)
+        self._opcoes = opcoes_da_secao(*secoes, todas=todas)
         self.vars: Dict[str, tk.Variable] = {}
         for o in self._opcoes:
             if o.tipo == "bool":
@@ -26,8 +26,8 @@ class BlocoOpcoes(ttk.Frame):
                 ttk.Label(linha, text=f"{o.rotulo}:").pack(side="left", padx=(0, 8))
                 if o.tipo == "escolha":
                     ttk.Combobox(linha, textvariable=var, values=[r for _c, r in o.escolhas], state="readonly", width=22).pack(side="left")
-                elif o.tipo == "hora":
-                    ttk.Entry(linha, textvariable=var, width=7).pack(side="left")
+                elif o.tipo in ("hora", "texto"):
+                    ttk.Entry(linha, textvariable=var, width=7 if o.tipo == "hora" else 20).pack(side="left")
                 else:
                     ttk.Spinbox(linha, from_=ESQUEMA[o.chave].minimo, to=ESQUEMA[o.chave].maximo, textvariable=var, width=7).pack(side="left")
             if o.ajuda:

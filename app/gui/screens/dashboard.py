@@ -331,7 +331,7 @@ class TelaDashboard(ttk.Frame):
     def _atualizar_workers_motor(self, workers: list):
         """Estado REAL de cada worker, vindo do motor (sugestão 055) — antes era deduzido do log."""
         vistos = set()
-        for w in sorted(workers, key=lambda x: int(x["id"][1:]) if x["id"][1:].isdigit() else 9999):
+        for w in sorted(workers, key=lambda x: int(x["id"][1:]) if x["id"][1:].isdecimal() else 9999):
             c = w["contadores"]
             erros = c.get("timeouts", 0) + c.get("falhas_rede", 0) + c.get("sessoes_expiradas", 0) + c.get("erros_criticos", 0)
             acao = w["estado_rotulo"] + (f" · {w['alvo']}" if w["alvo"] else "")
