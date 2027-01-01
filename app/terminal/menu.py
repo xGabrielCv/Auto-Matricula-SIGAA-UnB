@@ -175,6 +175,15 @@ def menu_opcoes(*secoes: str, titulo: str, settings=None) -> None:
             salvar_settings(settings)
 
 
+def _sem_derrubar(acao) -> None:
+    """Um erro inesperado numa opção volta ao menu, em vez de fechar o programa."""
+    try:
+        acao()
+    except Exception as e:
+        print(f"\n❌ Algo deu errado nesta opção ({type(e).__name__}: {e}).\nO programa continua aberto. Se repetir, gere o pacote de suporte em Diagnóstico.")
+        pausar()
+
+
 def menu_principal():
     from app.core import auditoria
     auditoria.definir_origem("terminal")
@@ -211,7 +220,7 @@ def menu_principal():
         if escolha == "7":
             fluxo_demonstracao()
         elif escolha == "8":
-            menu_academico_v7()
+            _sem_derrubar(menu_academico_v7)
         elif escolha == "0":
             from app.web.server import executar_interface_web
             executar_interface_web()
@@ -223,9 +232,9 @@ def menu_principal():
         elif escolha == "3":
             fluxo_execucao("monitoramento")
         elif escolha == "4":
-            menu_configuracoes()
+            _sem_derrubar(menu_configuracoes)
         elif escolha == "5":
-            menu_diagnostico()
+            _sem_derrubar(menu_diagnostico)
         elif escolha == "6":
             encerrar_sessao()
             print("\nEncerrando. Credenciais apagadas da memória. Até mais!")
@@ -1804,8 +1813,7 @@ def _sub_desempenho_terminal(bench_mod, obter_monitor_recursos, pasta_data):
                 print("Execute um benchmark primeiro.")
             else:
                 comp = bench_mod.comparar_benchmarks("baseline-v6.2.0", hist[0]["id"])
-                for l in comp["linhas"]:
-                    print(f"  • {l['metrica']}: v6.2.0={l['valor_a']} → atual={l['valor_b']} ({l['delta_pct']}% · {l['status']})")
+                print("\n".join(f"  {linha}" for linha in bench_mod.texto_comparacao(comp)))
             pausar()
         elif esc == "4":
             hist = bench_mod.listar_benchmarks(limite=1)

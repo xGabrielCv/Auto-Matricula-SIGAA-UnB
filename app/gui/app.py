@@ -157,6 +157,11 @@ class SniperApp(tk.Tk):
 
         self._mostrar("execucao")
 
+    def report_callback_exception(self, tipo, erro, _rastro):
+        """Um botão com erro avisa quem clicou, em vez de não fazer nada."""
+        messagebox.showerror("Algo deu errado", f"{tipo.__name__}: {erro}\n\nO programa continua aberto. Se repetir, gere o "
+                             "pacote de suporte em Diagnóstico.")
+
     def _registrar_tela(self, nome, rotulo, classe):
         if not hasattr(self, "_ordem_menu"):
             self._ordem_menu = []

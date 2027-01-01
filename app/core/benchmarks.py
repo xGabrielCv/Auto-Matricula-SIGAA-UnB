@@ -892,6 +892,15 @@ def comparar_benchmarks(id_a: str, id_b: str) -> Dict[str, Any]:
     }
 
 
+def texto_comparacao(comp: Dict[str, Any]) -> List[str]:
+    """Uma linha por indicador, para a janela e o terminal."""
+    def valor(v):
+        return "não medido" if v is None else str(v).replace(".", ",")
+    return [f"• {l['indicador']}: v{comp['a']['versao']} {valor(l['a'])} → v{comp['b']['versao']} {valor(l['b'])}"
+            + ("" if l["delta_pct"] is None else f" ({l['delta_pct']:+}%".replace(".", ",") + (" · mais lento ou pesado)" if l["regressao"] else ")"))
+            for l in comp["linhas"]]
+
+
 def exportar_benchmarks(formato: str = "json", bench_id: Optional[str] = None) -> Tuple[bytes, str, str]:
     itens = [obter_benchmark(bench_id)] if bench_id else listar_benchmarks(limite=100)
     itens = [x for x in itens if x]

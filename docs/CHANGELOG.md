@@ -2,6 +2,13 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [8.0.2] — 2026-12-31
+
+### 🐛 Correções
+- **Comparar com a v6.2.0** (Desempenho) volta a funcionar na interface gráfica e no terminal; no terminal o erro fechava o programa.
+- Um erro inesperado numa opção avisa o usuário e mantém o programa aberto, na interface gráfica e no terminal.
+- Envio do ntfy compatível com as próximas versões do HTTPX.
+
 ## [8.0.1] — 2026-12-31
 
 ### 🐛 Correções

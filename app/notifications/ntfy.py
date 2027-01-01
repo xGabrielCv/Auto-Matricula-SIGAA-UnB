@@ -22,7 +22,7 @@ async def enviar_ntfy(topic: str, titulo: str, mensagem: str, servidor: str = "h
     if urgente:
         cabecalhos["Priority"] = "high"
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(url, data=mensagem.encode("utf-8"), headers=cabecalhos)
+        resp = await client.post(url, content=mensagem.encode("utf-8"), headers=cabecalhos)
         resp.raise_for_status()
 
 

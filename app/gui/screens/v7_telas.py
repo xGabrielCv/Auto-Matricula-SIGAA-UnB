@@ -897,8 +897,7 @@ class TelaDesempenho(ttk.Frame):
             messagebox.showinfo("Comparação", "Execute um benchmark primeiro.")
             return
         comp = bench_mod.comparar_benchmarks("baseline-v6.2.0", hist[0]["id"])
-        linhas = [f"• {l['metrica']}: v6.2.0={l['valor_a']} → v{hist[0]['versao']}={l['valor_b']} ({l['delta_pct']}% · {l['status']})" for l in comp["linhas"]]
-        messagebox.showinfo("Comparação v6.2.0 vs Atual", "\n".join(linhas) or "Sem métricas em comum.")
+        messagebox.showinfo("Comparação v6.2.0 vs Atual", "\n".join(bench_mod.texto_comparacao(comp)))
 
     def _exportar_csv(self):
         hist = bench_mod.listar_benchmarks(limite=1)

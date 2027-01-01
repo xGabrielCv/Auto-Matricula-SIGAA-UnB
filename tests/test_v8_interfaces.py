@@ -225,3 +225,24 @@ def test_grade_vira_eventos_semanais_no_calendario(web):  # noqa: F811
     c.post("/api/minha-matricula/sincronizar", headers=H, json={"demo": True})
     r = c.get("/api/minha-matricula/grade.ics", headers=H)
     assert r.status_code == 200 and "BEGIN:VEVENT" in r.text and "grade_de_aulas.ics" in r.headers["content-disposition"]
+
+
+def test_comparar_benchmark_na_janela_e_no_terminal(monkeypatch, capsys):
+    from app.core import benchmarks
+    from app.terminal import menu
+    res = benchmarks.executar_benchmark(perfil="rapido")
+    linhas = benchmarks.texto_comparacao(benchmarks.comparar_benchmarks("baseline-v6.2.0", res["id"]))
+    assert len(linhas) == 5 and all("v6.2.0" in linha and "None" not in linha for linha in linhas)
+    escolhas = iter(["3", "0"])
+    monkeypatch.setattr(menu, "ler_escolha", lambda *a: next(escolhas))
+    monkeypatch.setattr(menu, "pausar", lambda: None)
+    from app.core.resource_monitor import obter_monitor_recursos
+    menu._sub_desempenho_terminal(benchmarks, obter_monitor_recursos, lambda: "")
+    assert linhas[0] in capsys.readouterr().out
+
+
+def test_erro_inesperado_nao_fecha_o_terminal(monkeypatch, capsys):
+    from app.terminal import menu
+    monkeypatch.setattr(menu, "pausar", lambda: None)
+    menu._sem_derrubar(lambda: 1 / 0)
+    assert "O programa continua aberto" in capsys.readouterr().out
