@@ -46,6 +46,8 @@ ESQUEMA: Dict[str, Campo] = {
     "abertura.contagem_seg": Campo("Contagem antes de abrir sozinho", 0, 60, unidade=" segundos", padrao_ausente=5),
     "notificacoes.vaga_repetir_min": Campo("Repetir o aviso de vaga aberta", 0, 1440, unidade=" minutos (0 = só quando abrir ou aumentar)",
                                            padrao_ausente=5),
+    "notificacoes.alarme.repeticoes": Campo("Repetições do alarme", 1, 20, padrao_ausente=3),
+    "notificacoes.alarme.duracao_seg": Campo("Duração do alarme", 1, 120, unidade=" segundos", padrao_ausente=20),
     "notificacoes.resumo_intervalo_horas": Campo("Intervalo do resumo periódico", 0.5, 48, inteiro=False, unidade=" horas", padrao_ausente=6),
 }
 
@@ -99,7 +101,7 @@ class Opcao(NamedTuple):
 
 SECOES_OPCOES: Dict[str, str] = {
     "execucao": "Durante a execução", "protecao": "Ritmo das buscas", "abertura": "Ao abrir o programa",
-    "avisos": "Quando avisar", "telegram": "Comandos pelo Telegram",
+    "avisos": "Quando avisar", "telegram": "Comandos pelo Telegram", "alarme": "Alarme sonoro",
     "alertas": "Alertas de problema", "historico": "Histórico e painéis", "aparencia": "Aparência",
     "web": "Interface Web", "registros": "Arquivos de log", "atualizacoes": "Versão nova",
 }
@@ -129,6 +131,9 @@ OPCOES: List[Opcao] = [
         ("protecao.limite_req_por_seg", "Teto de buscas por segundo (0 = sem teto)", "numero", "protecao", ()),
         ("protecao.logins_simultaneos", "Logins simultâneos", "inteiro", "protecao", ()),
         ("protecao.disjuntor", "Pausar as buscas quando o SIGAA ficar instável", "bool", "protecao", ()),
+        ("notificacoes.alarme_ativo", "Tocar um alarme ao encontrar vaga", "bool", "alarme", ()),
+        ("notificacoes.alarme.repeticoes", "Repetições", "inteiro", "alarme", ()),
+        ("notificacoes.alarme.duracao_seg", "Duração máxima (segundos)", "inteiro", "alarme", ()),
         ("alertas.ativo", "Avisar quando algo parecer errado", "bool", "alertas", ()),
         ("alertas.taxa_erro_pct", "Taxa de erro acima de (%)", "inteiro", "alertas", ()),
         ("alertas.taxa_erro_min", "...sustentada por (minutos)", "inteiro", "alertas", ()),

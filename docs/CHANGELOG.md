@@ -2,6 +2,16 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [8.3.1] — 2027-01-01
+
+### 🐛 Correções na interface gráfica
+- **Campos numéricos** (Avançado e alarme): letras, campo vazio ou `1,5` abriam um erro em inglês. Agora a vírgula é aceita e, quando o número não serve, a mensagem diz qual campo corrigir.
+- **Notificações "Não salvo"** deixava parte das mudanças valendo até fechar o programa. Agora nada muda enquanto houver algo a corrigir.
+- O alarme não aceita mais repetições ou duração fora da faixa.
+
+### ✨ Novidade no terminal
+- **Repetições e duração do alarme**, que só existiam na Web e na janela (Configurações → Notificações → [3]).
+
 ## [8.3.0] — 2026-12-31
 
 ### 🐛 Correções no motor

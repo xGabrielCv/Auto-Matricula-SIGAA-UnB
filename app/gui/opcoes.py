@@ -1,12 +1,32 @@
 """Desenha na interface gráfica as opções descritas em app/core/esquema.py (as mesmas da Web e do terminal)."""
 from __future__ import annotations
 
+import math
 import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable, Dict, List, Tuple
 
 from app.core.esquema import ESQUEMA, aplicar_opcoes, opcoes_da_secao, valor_opcao
 from app.gui.tema import cor
+
+
+class CampoNumero(tk.StringVar):
+    """Número digitado pela pessoa: aceita vírgula e, quando não dá para ler, diz qual campo corrigir."""
+
+    def __init__(self, nome: str, valor: float, inteiro: bool = True):
+        super().__init__(value=str(valor))
+        self._nome, self._inteiro = nome, inteiro
+
+    def get(self):
+        texto = super().get().strip()
+        try:
+            numero = float(texto.replace(",", "."))
+        except ValueError:
+            numero = math.nan
+        if not math.isfinite(numero) or (self._inteiro and not numero.is_integer()):
+            raise ValueError(f"{self._nome}: use um número{' inteiro' if self._inteiro else ''}"
+                             + (f" (está “{texto}”)." if texto else " (o campo está vazio)."))
+        return int(numero) if self._inteiro else numero
 
 
 class BlocoOpcoes(ttk.Frame):

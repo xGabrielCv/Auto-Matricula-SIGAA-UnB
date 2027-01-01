@@ -662,6 +662,40 @@ def test_graficos_ao_vivo_na_gui(app_gui):
     assert janela._after is None
 
 
+def test_numero_invalido_na_gui_diz_qual_campo_corrigir(app_gui, monkeypatch):
+    """Regressão: letras, vazio ou vírgula num campo numérico abriam um erro em inglês do Tk."""
+    from tkinter import messagebox
+    avisos = []
+    monkeypatch.setattr(messagebox, "showwarning", lambda _t, texto, **_k: avisos.append(texto))
+    monkeypatch.setattr(messagebox, "showinfo", lambda *_a, **_k: None)
+    avancado, antes = app_gui._telas["avancado"], dict(app_gui.settings)
+    for valor in ("", "abc", "2,5", "nan"):
+        avancado.var_workers.set(valor)
+        avancado._atualizar_carga()
+        avancado._salvar()
+    assert len(avisos) == 4 and all("Número de workers" in a for a in avisos)
+    assert app_gui.settings == antes
+    avancado.var_workers.set("4")
+    avancado.var_intervalo.set("1,5")
+    avancado._salvar()
+    assert (app_gui.settings["num_workers"], app_gui.settings["intervalo_busca"]) == (4, 1.5)
+
+
+def test_notificacoes_nao_salvas_nao_mudam_nada_na_gui(app_gui, raiz_temporaria):
+    import copy
+    tela, antes = app_gui._telas["notificacoes"], copy.deepcopy(app_gui.settings)
+    tela.var_alarme_ativo.set(True)
+    for var, valor in ((tela.var_alarme_rep, "99"), (tela.var_alarme_dur, "x"), (tela.var_resumo_horas, "0")):
+        bom = var._tk.globalgetvar(var._name)
+        var.set(valor)
+        tela._salvar_config()
+        assert "Não salvo" in tela.lbl_status.cget("text") and app_gui.settings == antes
+        var.set(bom)
+    tela.var_alarme_rep.set("5")
+    tela._salvar_config()
+    assert app_gui.settings["notificacoes"]["alarme"]["repeticoes"] == 5 and app_gui.settings["notificacoes"]["alarme_ativo"] is True
+
+
 def test_linha_do_tempo_na_gui(app_gui, raiz_temporaria):
     import json
     pasta = raiz_temporaria / "data"

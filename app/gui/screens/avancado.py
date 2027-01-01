@@ -16,10 +16,10 @@ from app.core.config import (
 )
 from app.core.textos import AJUDA_AVANCADO as AJUDA  # noqa: F401 — nome mantido por compatibilidade
 from app.utils.cleanup import limpar_debug_dumps, resumo_espaco_em_disco
-from app.gui.opcoes import BlocoOpcoes
+from app.gui.opcoes import BlocoOpcoes, CampoNumero
 from app.gui.responsive import tornar_rolavel, na_tela
 from app.gui.tema import cor
-from app.core.esquema import ROTULOS_URLS, faixa
+from app.core.esquema import ESQUEMA, ROTULOS_URLS, faixa
 
 ROTULO_PERSONALIZADO = "Personalizado"
 
@@ -68,9 +68,9 @@ class TelaAvancado(ttk.Frame):
 
         perf = ttk.LabelFrame(corpo, text="Desempenho", padding=10)
         perf.pack(fill="x", pady=6)
-        self.var_workers = tk.IntVar(value=s["num_workers"])
-        self.var_intervalo = tk.DoubleVar(value=s["intervalo_busca"])
-        self.var_timeout = tk.IntVar(value=s["timeout_req"])
+        self.var_workers = CampoNumero(ESQUEMA["num_workers"].rotulo, s["num_workers"])
+        self.var_intervalo = CampoNumero(ESQUEMA["intervalo_busca"].rotulo, s["intervalo_busca"], inteiro=False)
+        self.var_timeout = CampoNumero(ESQUEMA["timeout_req"].rotulo, s["timeout_req"])
         linha_preset = ttk.Frame(perf)
         linha_preset.grid(row=0, column=0, sticky="w", pady=4)
         ttk.Label(linha_preset, text="Perfil de carga:").pack(side="left")
@@ -93,8 +93,8 @@ class TelaAvancado(ttk.Frame):
         prot = {**{"limite_req_por_seg": 20, "logins_simultaneos": 3, "disjuntor": True}, **s.get("protecao", {})}
         prot_frame = ttk.LabelFrame(protecao, text="Proteção de carga", padding=10)
         prot_frame.pack(fill="x", pady=6)
-        self.var_limite = tk.DoubleVar(value=prot["limite_req_por_seg"])
-        self.var_logins = tk.IntVar(value=prot["logins_simultaneos"])
+        self.var_limite = CampoNumero(ESQUEMA["protecao.limite_req_por_seg"].rotulo, prot["limite_req_por_seg"], inteiro=False)
+        self.var_logins = CampoNumero(ESQUEMA["protecao.logins_simultaneos"].rotulo, prot["logins_simultaneos"])
         self.var_disjuntor = tk.BooleanVar(value=prot["disjuntor"])
         self._linha(prot_frame, 0, "Teto de buscas por segundo (0 = sem teto):", self.var_limite, *faixa("protecao.limite_req_por_seg"), "protecao", incremento=1)
         self._linha(prot_frame, 1, "Logins simultâneos no CAS:", self.var_logins, *faixa("protecao.logins_simultaneos"))
@@ -133,15 +133,15 @@ class TelaAvancado(ttk.Frame):
 
         logs_frame = ttk.LabelFrame(dados, text="Logs (dumps de debug HTML)", padding=10)
         logs_frame.pack(fill="x", pady=6)
-        self.var_log_mb = tk.IntVar(value=s["logs"]["tamanho_max_mb"])
-        self.var_log_qtd = tk.IntVar(value=s["logs"]["arquivos_mantidos"])
+        self.var_log_mb = CampoNumero(ESQUEMA["logs.tamanho_max_mb"].rotulo, s["logs"]["tamanho_max_mb"])
+        self.var_log_qtd = CampoNumero(ESQUEMA["logs.arquivos_mantidos"].rotulo, s["logs"]["arquivos_mantidos"])
         self._linha(logs_frame, 0, "Tamanho máximo (MB, informativo):", self.var_log_mb, *faixa("logs.tamanho_max_mb"))
         self._linha(logs_frame, 1, "Arquivos antigos mantidos:", self.var_log_qtd, *faixa("logs.arquivos_mantidos"), "logs_qtd")
 
         json_frame = ttk.LabelFrame(dados, text="JSON de auditoria (log principal)", padding=10)
         json_frame.pack(fill="x", pady=6)
-        self.var_json_mb = tk.IntVar(value=s["json_audit"]["tamanho_max_mb"])
-        self.var_json_qtd = tk.IntVar(value=s["json_audit"]["arquivos_mantidos"])
+        self.var_json_mb = CampoNumero(ESQUEMA["json_audit.tamanho_max_mb"].rotulo, s["json_audit"]["tamanho_max_mb"])
+        self.var_json_qtd = CampoNumero(ESQUEMA["json_audit.arquivos_mantidos"].rotulo, s["json_audit"]["arquivos_mantidos"])
         self._linha(json_frame, 0, "Tamanho máximo por arquivo (MB):", self.var_json_mb, *faixa("json_audit.tamanho_max_mb"), "logs_tamanho")
         self._linha(json_frame, 1, "Arquivos antigos mantidos:", self.var_json_qtd, *faixa("json_audit.arquivos_mantidos"))
 
@@ -176,7 +176,7 @@ class TelaAvancado(ttk.Frame):
         ttk.Combobox(linha_tema, textvariable=self.var_tema, values=list(self._rotulos_tema.values()), state="readonly",
                      width=18).pack(side="left", padx=(8, 16))
         ttk.Label(linha_tema, text="Tamanho da fonte (%):").pack(side="left")
-        self.var_escala = tk.IntVar(value=interface["escala_fonte"])
+        self.var_escala = CampoNumero(ESQUEMA["interface.escala_fonte"].rotulo, interface["escala_fonte"])
         ttk.Spinbox(linha_tema, from_=faixa("interface.escala_fonte")[0], to=faixa("interface.escala_fonte")[1], increment=10, textvariable=self.var_escala, width=6).pack(side="left", padx=(8, 0))
         ttk.Label(aparencia, text="Vale na próxima vez que a interface gráfica for aberta.", foreground=cor("#666")).pack(anchor="w", pady=(4, 0))
 
@@ -191,10 +191,10 @@ class TelaAvancado(ttk.Frame):
         alertas_frame = ttk.LabelFrame(protecao, text="Alertas de problema", padding=10)
         alertas_frame.pack(fill="x", pady=6)
         self.var_alertas_ativo = tk.BooleanVar(value=alertas["ativo"])
-        self.var_alerta_taxa = tk.IntVar(value=alertas["taxa_erro_pct"])
-        self.var_alerta_taxa_min = tk.IntVar(value=alertas["taxa_erro_min"])
-        self.var_alerta_resposta = tk.IntVar(value=alertas["sem_resposta_min"])
-        self.var_alerta_busca = tk.IntVar(value=alertas["sem_busca_min"])
+        self.var_alerta_taxa = CampoNumero(ESQUEMA["alertas.taxa_erro_pct"].rotulo, alertas["taxa_erro_pct"])
+        self.var_alerta_taxa_min = CampoNumero(ESQUEMA["alertas.taxa_erro_min"].rotulo, alertas["taxa_erro_min"])
+        self.var_alerta_resposta = CampoNumero(ESQUEMA["alertas.sem_resposta_min"].rotulo, alertas["sem_resposta_min"])
+        self.var_alerta_busca = CampoNumero(ESQUEMA["alertas.sem_busca_min"].rotulo, alertas["sem_busca_min"])
         ttk.Checkbutton(alertas_frame, text="Avisar quando algo parecer errado durante a execução",
                         variable=self.var_alertas_ativo).grid(row=0, column=0, columnspan=2, sticky="w")
         self._linha(alertas_frame, 1, "Taxa de erro acima de (%):", self.var_alerta_taxa, *faixa("alertas.taxa_erro_pct"))
@@ -206,7 +206,7 @@ class TelaAvancado(ttk.Frame):
         hist_frame.pack(fill="x", pady=6)
         hist = {**{"ativo": True, "dias_retencao": 180}, **s.get("historico", {})}
         self.var_hist_ativo = tk.BooleanVar(value=hist["ativo"])
-        self.var_hist_dias = tk.IntVar(value=hist["dias_retencao"])
+        self.var_hist_dias = CampoNumero(ESQUEMA["historico.dias_retencao"].rotulo, hist["dias_retencao"])
         ttk.Checkbutton(hist_frame, text="Gravar cada execução no histórico (sem credenciais)", variable=self.var_hist_ativo).grid(row=0, column=0, columnspan=2, sticky="w")
         self._linha(hist_frame, 1, "Guardar por quantos dias (0 = sempre):", self.var_hist_dias, *faixa("historico.dias_retencao"))
 
@@ -477,7 +477,11 @@ class TelaAvancado(ttk.Frame):
         return s
 
     def _salvar(self):
-        novos = self._coletar_settings_da_tela()
+        try:
+            novos = self._coletar_settings_da_tela()
+        except ValueError as e:
+            messagebox.showwarning("Configuração inválida", f"Corrija antes de salvar:\n\n• {e}")
+            return
         problemas = []
         for bloco in (self.opcoes_protecao, self.opcoes_abertura, self.opcoes_web):
             novos, encontrados = bloco.aplicar(novos)

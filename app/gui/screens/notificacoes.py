@@ -18,7 +18,8 @@ from app.core.config import (
 )
 from app.core.cofre import descricao_armazenamento
 from app.core.textos import TEXTO_AJUDA_ALARME, TEXTO_AJUDA_NTFY, TEXTO_AJUDA_TELEGRAM
-from app.gui.opcoes import BlocoOpcoes
+from app.core.esquema import ESQUEMA, faixa
+from app.gui.opcoes import BlocoOpcoes, CampoNumero
 from app.gui.responsive import tornar_rolavel, na_tela
 from app.notifications.alarm import testar_alarme
 from app.notifications.ntfy import testar_ntfy
@@ -130,11 +131,11 @@ class TelaNotificacoes(ttk.Frame):
         ttk.Checkbutton(frame, text="Ativar alarme sonoro ao encontrar vaga", variable=self.var_alarme_ativo).grid(row=0, column=0, columnspan=3, sticky="w")
 
         ttk.Label(frame, text="Repetições:").grid(row=1, column=0, sticky="w", pady=4)
-        self.var_alarme_rep = tk.IntVar(value=cfg["alarme"]["repeticoes"])
+        self.var_alarme_rep = CampoNumero(ESQUEMA["notificacoes.alarme.repeticoes"].rotulo, cfg["alarme"]["repeticoes"])
         ttk.Spinbox(frame, from_=1, to=20, textvariable=self.var_alarme_rep, width=6).grid(row=1, column=1, sticky="w")
 
         ttk.Label(frame, text="Duração máx. (segundos):").grid(row=2, column=0, sticky="w", pady=4)
-        self.var_alarme_dur = tk.IntVar(value=cfg["alarme"]["duracao_seg"])
+        self.var_alarme_dur = CampoNumero(ESQUEMA["notificacoes.alarme.duracao_seg"].rotulo, cfg["alarme"]["duracao_seg"])
         ttk.Spinbox(frame, from_=1, to=120, textvariable=self.var_alarme_dur, width=6).grid(row=2, column=1, sticky="w")
 
         botoes = ttk.Frame(frame)
@@ -308,6 +309,20 @@ class TelaNotificacoes(ttk.Frame):
             apagar_segredos_notificacao()
             self.lbl_status.config(text="Segredos de notificação salvos anteriormente foram apagados do disco.")
 
+    def _alarme_da_tela(self, problemas: list) -> dict:
+        """Repetições e duração digitadas; o que estiver errado entra em `problemas`."""
+        alarme = {}
+        for chave, var in (("repeticoes", self.var_alarme_rep), ("duracao_seg", self.var_alarme_dur)):
+            menor, maior = faixa(f"notificacoes.alarme.{chave}")
+            try:
+                alarme[chave] = var.get()
+            except ValueError as e:
+                problemas.append(str(e))
+                continue
+            if not menor <= alarme[chave] <= maior:
+                problemas.append(f"{ESQUEMA[f'notificacoes.alarme.{chave}'].rotulo}: use um número de {menor} a {maior}.")
+        return alarme
+
     def _salvar_config(self):
         # Desde a 6.1.0: tudo conferido ANTES de mexer na configuração.
         from app.core.validadores import problema_url_webhook, problemas_email_cfg
@@ -321,6 +336,13 @@ class TelaNotificacoes(ttk.Frame):
                 self.lbl_status.config(text="❌ Não salvo — e-mail: " + " ".join(problemas))
                 return
         novos, problemas = self.opcoes.aplicar(self.app.settings)
+        alarme = self._alarme_da_tela(problemas)
+        try:
+            horas = float(self.var_resumo_horas.get().replace(",", "."))
+        except ValueError:
+            horas = -1
+        if not 0.5 <= horas <= 48:
+            problemas.append("O intervalo do resumo periódico deve estar entre 0,5 e 48 horas.")
         if problemas:
             self.lbl_status.config(text="❌ Não salvo: " + " ".join(problemas))
             return
@@ -329,17 +351,9 @@ class TelaNotificacoes(ttk.Frame):
         cfg["telegram_ativo"] = self.var_telegram_ativo.get()
         cfg["ntfy_ativo"] = self.var_ntfy_ativo.get()
         cfg["alarme_ativo"] = self.var_alarme_ativo.get()
-        cfg["alarme"]["repeticoes"] = self.var_alarme_rep.get()
-        cfg["alarme"]["duracao_seg"] = self.var_alarme_dur.get()
+        cfg["alarme"] = alarme
         for chave, var in self.vars_eventos.items():
             cfg["eventos"][chave] = var.get()
-        try:
-            horas = float(self.var_resumo_horas.get().replace(",", "."))
-        except ValueError:
-            horas = -1
-        if not 0.5 <= horas <= 48:
-            self.lbl_status.config(text="❌ Não salvo: o intervalo do resumo periódico deve estar entre 0,5 e 48 horas.")
-            return
         cfg["resumo_intervalo_horas"] = horas
         cfg["windows_ativo"] = self.var_windows_ativo.get()
         cfg["webhook_ativo"] = self.var_webhook_ativo.get()
@@ -380,8 +394,13 @@ class TelaNotificacoes(ttk.Frame):
         _rodar_async_em_thread(lambda: testar_ntfy(topic, servidor), self._resultado_teste)
 
     def _testar_alarme(self):
+        problemas = []
+        alarme = self._alarme_da_tela(problemas)
+        if problemas:
+            self.lbl_status.config(text="❌ " + " ".join(problemas))
+            return
         self.lbl_status.config(text="Tocando alarme de teste...")
-        _rodar_async_em_thread(lambda: testar_alarme(self.var_alarme_rep.get(), min(3, self.var_alarme_dur.get())), self._resultado_teste)
+        _rodar_async_em_thread(lambda: testar_alarme(alarme["repeticoes"], min(3, alarme["duracao_seg"])), self._resultado_teste)
 
     def _testar_todos(self):
         """Seção 44: testa todos os canais habilitados de uma vez, mostrando OK/erro de cada um."""
@@ -395,7 +414,12 @@ class TelaNotificacoes(ttk.Frame):
             if topic:
                 tarefas.append(("ntfy", lambda: testar_ntfy(topic, servidor)))
         if self.var_alarme_ativo.get():
-            tarefas.append(("Alarme", lambda: testar_alarme(self.var_alarme_rep.get(), min(3, self.var_alarme_dur.get()))))
+            problemas = []
+            alarme = self._alarme_da_tela(problemas)
+            if problemas:
+                self.lbl_status.config(text="❌ " + " ".join(problemas))
+                return
+            tarefas.append(("Alarme", lambda: testar_alarme(alarme["repeticoes"], min(3, alarme["duracao_seg"]))))
         if self.var_windows_ativo.get():
             from app.notifications import windows as windows_notif
             if windows_notif.disponivel():

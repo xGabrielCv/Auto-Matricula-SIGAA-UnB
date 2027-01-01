@@ -858,12 +858,10 @@ def menu_notificacoes():
                 servidor = input(f"Servidor do ntfy (ENTER = {sessao.notificacao.ntfy_servidor}): ").strip()
                 if servidor.startswith("https://"):
                     sessao.notificacao.ntfy_servidor = servidor
-        elif escolha in ("11", "12"):
-            menu_opcoes("avisos" if escolha == "11" else "telegram", settings=settings,
-                        titulo="Quando avisar" if escolha == "11" else "Comandos pelo Telegram")
+        elif escolha in ("3", "11", "12"):
+            secao, titulo = {"3": ("alarme", "Alarme sonoro"), "11": ("avisos", "Quando avisar"), "12": ("telegram", "Comandos pelo Telegram")}[escolha]
+            menu_opcoes(secao, settings=settings, titulo=titulo)
             cfg = settings["notificacoes"]
-        elif escolha == "3":
-            cfg["alarme_ativo"] = not cfg["alarme_ativo"]
         elif escolha == "10":
             from app.core.cofre import descricao_armazenamento
             from app.core.config import apagar_segredos_notificacao, salvar_segredos_notificacao
