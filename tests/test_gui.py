@@ -52,10 +52,39 @@ def app_gui(monkeypatch):
     monkeypatch.setattr(modulo, "DialogoAvisoLegal", AvisoAceito)
     monkeypatch.setattr(modulo.SniperApp, "wait_window", lambda self, w=None: None)
     monkeypatch.setattr(modulo.SniperApp, "_talvez_mostrar_assistente_primeira_execucao", lambda self: None)
+    erros = []
+    monkeypatch.setattr(modulo.SniperApp, "report_callback_exception", lambda self, tipo, erro, rastro: erros.append(f"{tipo.__name__}: {erro}"))
     janela = modulo.SniperApp()
     janela.withdraw()
     yield janela
     janela.destroy()
+    assert not erros, "nenhum clique nem ajuste de tela pode terminar em erro"
+
+
+def test_primeira_abertura_com_o_aviso_legal_de_verdade(monkeypatch, raiz_temporaria):
+    """Regressão da 8.2.0: a margem do rodapé do aviso abria um "Algo deu errado" logo na entrada."""
+    import app.gui.app as modulo
+    erros, tamanhos = [], []
+    monkeypatch.setattr(modulo.SniperApp, "report_callback_exception", lambda self, tipo, erro, rastro: erros.append(f"{tipo.__name__}: {erro}"))
+    monkeypatch.setattr(modulo.SniperApp, "_talvez_mostrar_assistente_primeira_execucao", lambda self: None)
+
+    def responder(app, aviso):
+        for largura in (680, 520, 900):
+            aviso.geometry(f"{largura}x560")
+            _assentar(aviso)
+            tamanhos.append(aviso.winfo_width())
+        for v in aviso.vars_confirmacao.values():
+            v.set(True)
+        aviso._aceitar()
+
+    monkeypatch.setattr(modulo.SniperApp, "wait_window", responder)
+    janela = modulo.SniperApp()
+    try:
+        _assentar(janela)
+        assert janela.aceitou_aviso_legal and len(set(tamanhos)) == 3
+    finally:
+        janela.destroy()
+    assert not erros
 
 
 def test_todas_as_telas_constroem(app_gui):
@@ -631,3 +660,36 @@ def test_graficos_ao_vivo_na_gui(app_gui):
     assert "FGA0211-01 2 vaga(s)" in janela.lbl.cget("text")
     janela.destroy()
     assert janela._after is None
+
+
+def test_linha_do_tempo_na_gui(app_gui, raiz_temporaria):
+    import json
+    pasta = raiz_temporaria / "data"
+    pasta.mkdir(exist_ok=True)
+    def linha(hora, execucao, evento, **extra):
+        return json.dumps({"timestamp": f"2026-12-31 {hora}.000", "level": "INFO", "worker": "MAIN", "execucao_id": execucao,
+                           "evento": evento, "message": evento, **extra}) + "\n"
+    (pasta / "sigaa_sniper_audit.json").write_text(
+        linha("09:00:00", "antiga", "sessao_iniciada") + linha("10:00:00", "nova", "sessao_iniciada")
+        + linha("12:00:00", "nova", "tentativa_concluida", tentativa_id="T1", worker="W1"), encoding="utf-8")
+
+    class Motor:
+        execucao_id = "nova"
+
+        def tentativas_publicas(self):
+            return [{"id": "T1", "etapas": [{"rotulo": "Turma selecionada", "ms": 180.4}]}]
+    app_gui._motor = Motor()
+    janela = app_gui._telas["dashboard"]._ver_linha_do_tempo()
+    janela.update()
+    assert janela.cb_execucao.get() == "nova" and len(janela.tree.get_children()) == 2
+    janela.tree.selection_set("1")
+    janela.update()
+    assert "Turma selecionada 180 ms" in janela.lbl.cget("text")
+    janela.cb_periodo.set("Última hora")
+    janela._mostrar()
+    assert len(janela.tree.get_children()) == 1
+    janela.cb_execucao.set("antiga")
+    janela.recarregar()
+    assert janela.dados["execucao_id"] == "antiga"
+    janela.destroy()
+    app_gui._motor = None

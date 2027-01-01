@@ -121,3 +121,27 @@ def montar_linha_do_tempo(registros: List[Dict[str, Any]], execucao_id: Optional
 
 def linha_do_tempo(caminho_log: str, execucao_id: Optional[str] = None, max_bytes: int = MAX_BYTES) -> Dict[str, Any]:
     return montar_linha_do_tempo(_registros(_ler_final(caminho_log, max_bytes)), execucao_id)
+
+
+PERIODOS = {"Tudo": 0, "Última hora": 3600, "Últimos 15 min": 900}
+
+
+def filtrar(itens: List[Dict[str, Any]], categoria: str = "", periodo_seg: int = 0) -> List[Dict[str, Any]]:
+    """`categoria` vazia = todas. O período conta a partir do último evento da execução, não de agora."""
+    desde = _segundos(itens[-1]["fim"]) - periodo_seg if itens and periodo_seg else 0
+    return [i for i in itens if (not categoria or i["categoria"] == categoria) and _segundos(i["fim"]) >= desde]
+
+
+def tentativas_da_execucao(execucao_id: Optional[str], motor: Any = None) -> List[Dict[str, Any]]:
+    """Da execução aberta nesta sessão, ou do resumo guardado das anteriores."""
+    if motor is not None and execucao_id == getattr(motor, "execucao_id", None):
+        return motor.tentativas_publicas() if hasattr(motor, "tentativas_publicas") else []
+    from app.core.relatorios import carregar_relatorio
+    resumo = carregar_relatorio(execucao_id) if execucao_id else None
+    return (resumo or {}).get("tentativas", [])
+
+
+def texto_etapas(tentativas: List[Dict[str, Any]], tentativa_id: Optional[str]) -> str:
+    """"Turma selecionada 180 ms → …" da tentativa, ou vazio."""
+    etapas = next((t.get("etapas") or [] for t in tentativas if t.get("id") == tentativa_id), []) if tentativa_id else []
+    return " → ".join(f"{e['rotulo']} {e['ms']:.0f} ms" for e in etapas)

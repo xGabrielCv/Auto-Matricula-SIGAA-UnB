@@ -977,6 +977,7 @@
       login_recusado: "Login recusado pelo SIGAA",
       dados_incorretos: "Dados de confirmação recusados pelo SIGAA",
       periodo_encerrado: "Período de matrícula encerrado",
+      login_inesperado: "O SIGAA devolveu páginas irreconhecíveis no login — confira pelo navegador",
       captcha_login: "O login do SIGAA pediu CAPTCHA — entre pelo navegador antes de tentar de novo",
       limite_atingido: "Limite de matrículas atingido",
     };
@@ -1137,7 +1138,7 @@
     concluida: "Concluída", interrompida: "Interrompida", sem_workers: "Sem workers", erro: "Erro",
     fim_agendado: "Fim agendado", login_recusado: "Login recusado",
     dados_incorretos: "Dados recusados", periodo_encerrado: "Período encerrado",
-    captcha_login: "CAPTCHA no login", limite_atingido: "Limite atingido",
+    captcha_login: "CAPTCHA no login", login_inesperado: "Login irreconhecível", limite_atingido: "Limite atingido",
   };
   const dataHora = (ts) => new Date(ts * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
   const diaCurto = (iso) => { const [a, m, d] = iso.split("-"); return `${d}/${m}${a !== String(new Date().getFullYear()) ? `/${a.slice(2)}` : ""}`; };

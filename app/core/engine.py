@@ -76,7 +76,7 @@ from app.core.protecao import (
 )
 from app.core.regras import dentro_da_janela, descrever_janela, inspecionar_turma, interpretar_confirmacao
 from app.core.relogio import descrever_offset, medir_offset_relogio
-from app.core.sigaa_session import RE_MANUTENCAO, acao_menu_matricula_extra, autenticar, ssl_context_compartilhado
+from app.core.sigaa_session import RE_MANUTENCAO, acao_menu_matricula_extra, autenticar, sessao_expirada, ssl_context_compartilhado
 from app.core.suporte import redigir_html
 from app.core.telemetria import ESTADOS_ALVO, ESTADOS_FINAIS_ALVO, ESTADOS_WORKER, Telemetria
 from app.utils.energia import ManterAcordado
@@ -381,11 +381,13 @@ class SigaaWorker:
         self.contadores["teleportes"] += 1
         self.log(f"Teleportando (Depto: {id_departamento})...", evento="preparando_departamento", departamento=id_departamento)
         try:
+            pedido_em = time.time()
             resp = await self.client.get(self.urls["portal_discente"])
             match_id = re.search(r'name="id"\s+value="(\d+)"', resp.text)
             matches_vs = RE_VIEWSTATE.findall(resp.text)
             if not match_id or not matches_vs:
                 return False
+            self.motor.conferir_pendentes(self, resp.text, pedido_em)
 
             resp_menu = await self.client.post(
                 self.urls["portal_discente"],
@@ -882,15 +884,16 @@ class SigaaWorker:
             return await self._conferir_no_portal(codigo, turma, f"HTTP {resp_conf.status_code}")
 
         r = interpretar_confirmacao(resp_conf.text)
+        if r["resultado"] == "FALHA" and not r["mensagem"] and r["categoria"] == "desconhecido" and not sessao_expirada(resp_conf):
+            # Nem sucesso, nem recusa: a matrícula pode ter valido. Quem responde é o portal.
+            self._debug_dump(resp_conf.text, f"confirmacao_inconclusiva_{codigo}")
+            return await self._conferir_no_portal(codigo, turma, "página irreconhecível")
         self.ultima_recusa = r
         if r["resultado"] == "SUCESSO":
             return "SUCESSO"
         if r["mensagem"]:
             self.log(f"❌ O SIGAA respondeu com erro: {r['mensagem']}", logging.ERROR, evento="resposta_erro_sigaa",
                      codigo=codigo, turma=turma)
-        else:
-            self.log("⚠️ Resultado inconclusivo.", logging.WARNING)
-            self._debug_dump(resp_conf.text, f"confirmacao_inconclusiva_{codigo}")
         self.log(f"🔎 Resposta do SIGAA classificada como '{r['categoria']}': {r['explicacao']}",
                  logging.WARNING, evento="classificacao_resposta", codigo=codigo, turma=turma, motivo=r["categoria"])
         if r["resultado"] == "FALHA" and r["decisao"] == "parar":
@@ -902,7 +905,7 @@ class SigaaWorker:
         Em vez de reenviar às cegas, procura a disciplina nas turmas do portal."""
         from app.core.minha_matricula import parse_turmas_portal
         self._etapa("sem_resposta")
-        self.log(f"⚠️ {codigo}-{turma}: confirmação enviada, mas o SIGAA não respondeu ({motivo}). Conferindo no portal...",
+        self.log(f"⚠️ {codigo}-{turma}: confirmação enviada, mas sem resposta clara do SIGAA ({motivo}). Conferindo no portal...",
                  logging.WARNING, evento="matricula_incerta", codigo=codigo, turma=turma, motivo=motivo)
         for espera in self.ESPERAS_CONFERENCIA_SEG:
             await asyncio.sleep(espera)
@@ -1034,6 +1037,7 @@ class MotorMatricula:
         self.limite_matriculas = max(0, int(limite_matriculas or 0))
         self.garantidas = 0
         self.confirmando: set = set()
+        self._logins_inesperados = 0
         self.manter_acordado = manter_acordado
         self.logins_ok = 0
         self._recusas_login = 0
@@ -1127,15 +1131,36 @@ class MotorMatricula:
 
     def reservar_confirmacao(self, chave: str) -> bool:
         """Último passo antes de confirmar: impede que duas confirmações simultâneas passem do
-        limite de matrículas ou garantam duas alternativas do mesmo grupo."""
-        if self.limite_matriculas and self.garantidas + len(self.confirmando) >= self.limite_matriculas:
+        limite de matrículas ou garantam duas alternativas do mesmo grupo. Uma confirmação
+        que ficou sem resposta continua ocupando o lugar até o portal dizer se ela valeu."""
+        ocupando = self.confirmando | {c for c, a in self.estado_alvos.items() if a.get("pendente_desde") and c != chave}
+        if self.limite_matriculas and self.garantidas + len(ocupando) >= self.limite_matriculas:
             return False
         grupo = self.meta_alvos.get(chave, {}).get("grupo")
         if grupo and (chave not in self.alvos_ativos
-                      or any(self.meta_alvos.get(c, {}).get("grupo") == grupo for c in self.confirmando)):
+                      or any(self.meta_alvos.get(c, {}).get("grupo") == grupo for c in ocupando)):
             return False
         self.confirmando.add(chave)
         return True
+
+    def conferir_pendentes(self, worker: "SigaaWorker", html_portal: str, pedido_em: float) -> None:
+        """Cada vez que um worker passa pelo portal, resolve as confirmações que ficaram sem resposta."""
+        pendentes = [a for a in self.estado_alvos.values() if (a.get("pendente_desde") or pedido_em) < pedido_em]
+        if not pendentes or "</html" not in html_portal.lower():  # página cortada não prova ausência
+            return
+        from app.core.minha_matricula import parse_turmas_portal
+        codigos = {i["codigo"] for i in parse_turmas_portal(html_portal)}
+        for alvo in pendentes:
+            chave = alvo["chave"]
+            alvo["pendente_desde"] = None
+            if str(alvo["codigo"]).upper() in codigos:
+                worker.log(f"✅ {chave}: a confirmação que tinha ficado sem resposta valeu.", logging.WARNING,
+                           evento="matricula_conferida", codigo=alvo["codigo"], turma=alvo["turma"])
+                self.aplicar_resultado(worker, chave, alvo["codigo"], alvo["turma"], "SUCESSO")
+            else:
+                alvo["detalhe"] = "A confirmação ficou sem resposta, e a turma não aparece no seu portal. A busca continua."
+                if alvo["estado"] == "incerta":
+                    self.atualizar_alvo(chave, "buscando")
 
     def dispensar_grupo(self, chave_garantida: str) -> List[str]:
         """Sugestão 033: garantida uma turma do grupo, as alternativas saem da busca."""
@@ -1192,6 +1217,11 @@ class MotorMatricula:
             if not self.logins_ok or self._recusas_login >= 3:
                 self.encerrar_por_seguranca("login_recusado", "o SIGAA recusou o login. Confira matrícula e senha; "
                                             "insistir poderia bloquear a conta.")
+        elif motivo == "inesperado" and not self.logins_ok:  # com um login aceito a senha está certa: é só instabilidade
+            self._logins_inesperados += 1
+            if self._logins_inesperados >= 6:
+                self.encerrar_por_seguranca("login_inesperado", "o SIGAA devolveu várias vezes seguidas uma página que o programa não "
+                                            "reconhece no login. Entre pelo navegador para conferir e inicie de novo.")
 
     def registrar_leitura_vagas(self, chave: str, vagas: int) -> bool:
         """Guarda a leitura e avisa quando uma vaga que estava aberta some. Devolve True
@@ -1220,6 +1250,8 @@ class MotorMatricula:
         explicacao = str((recusa or {}).get("explicacao") or "")
         dados = {"codigo": codigo, "turma": turma}
         alvo = self.estado_alvos.get(chave)
+        if alvo is not None and resultado in ("SUCESSO", "ERRO_REGRA"):
+            alvo["pendente_desde"] = None
         if resultado == "SUCESSO":
             texto = (f"🧪 DRY RUN SUCESSO: Matrícula Simulada em {chave}." if self.dry_run
                      else f"🎉 SUCESSO ABSOLUTO! Matrícula confirmada em {chave}.")
@@ -1242,12 +1274,15 @@ class MotorMatricula:
             self.atualizar_alvo(chave, "bloqueada")
             self.emitir("matricula_bloqueada", {**dados, "explicacao": explicacao})
             self.alvos_ativos.pop(chave, None)
+            if (recusa or {}).get("categoria") in ("ja_matriculado", "outra_turma"):
+                self.dispensar_grupo(chave)  # já existe matrícula nesta disciplina: as alternativas não são mais necessárias
         elif resultado == "INCERTO":
             worker.log(f"⚠️ {chave}: não deu para confirmar se a matrícula foi feita. Confira no SIGAA; a busca continua.",
                        logging.ERROR, evento="matricula_incerta", codigo=codigo, turma=turma)
             self.telemetria.registrar_erro("confirmacao", f"{chave} sem resposta")
             if alvo is not None:
                 alvo["incerta"] = True
+                alvo["pendente_desde"] = time.time()
                 alvo["detalhe"] = "A confirmação foi enviada, mas o SIGAA não respondeu. Confira suas turmas no portal."
             self.atualizar_alvo(chave, "incerta")
             self.emitir("matricula_incerta", dados)
@@ -1453,6 +1488,8 @@ class MotorMatricula:
         alvo = self.estado_alvos.get(chave)
         if alvo is None or alvo["estado"] in ESTADOS_FINAIS_ALVO:
             return
+        if alvo.get("pendente_desde") and estado in ("sem_vagas", "buscando", "falha", "departamento_indisponivel"):
+            estado = "incerta"  # o que a pessoa precisa saber: há uma confirmação sem resposta
         if estado and estado != alvo["estado"] and alvo["estado"] not in manter_se:
             alvo["estado"] = estado
             alvo["desde"] = time.time()
@@ -1633,7 +1670,7 @@ class MotorMatricula:
             # Sem resposta do SIGAA (rede/instabilidade): tenta de novo com espera
             # crescente. Login RECUSADO não é repetido — com senha errada, insistir
             # só arriscaria bloquear a conta.
-            while not logado and worker.motivo_falha_login == "rede" and not self.stop_event.is_set():
+            while not logado and worker.motivo_falha_login in ("rede", "inesperado") and not self.stop_event.is_set():
                 await worker.esperar_apos_falha("sem resposta do SIGAA no login")
                 if self.stop_event.is_set():
                     break

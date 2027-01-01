@@ -8,12 +8,12 @@ Interface Web • GUI Tkinter • Terminal • Catálogo Automático • Planeja
 
 <br>
 
-[![Version](https://img.shields.io/badge/Version-8.2.0-0EA5E9?style=for-the-badge)](docs/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-8.3.0-0EA5E9?style=for-the-badge)](docs/CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge\&logo=python\&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge\&logo=windows\&logoColor=white)](#-requisitos)
 [![Web](https://img.shields.io/badge/Interface%20Web-recomendada-1D4ED8?style=for-the-badge)](#-interface-web)
 [![GUI](https://img.shields.io/badge/GUI-Tkinter-FFCA28?style=for-the-badge)](#-três-modos-de-uso)
-[![Tests](https://img.shields.io/badge/Tests-352%20passing-2EA44F?style=for-the-badge)](#-testes)
+[![Tests](https://img.shields.io/badge/Tests-379%20passing-2EA44F?style=for-the-badge)](#-testes)
 [![License](https://img.shields.io/badge/License-Open%20Source-blue?style=for-the-badge)](#-licença)
 
 </p>
@@ -308,7 +308,7 @@ pip install -r tools/requirements-dev.txt
 python -m pytest
 ```
 
-São **352 testes automatizados aprovados** (341 na suíte principal e 11 em navegador real), incluindo segurança transacional, concorrência, isolamento Demo/DRY RUN/Real, troca/retirada/trancamento em simulador, migração v6.x→v7.x, catálogo, otimizador de grade, calendário BR, benchmarks, avisos, Telegram, terminal e API Web. Os de navegador (`tests/test_web_e2e*.py`) usam o Playwright e são pulados quando ele não está instalado. Todos os testes usam um **SIGAA simulado**, sem rede real e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
+São **379 testes automatizados aprovados** (368 na suíte principal e 11 em navegador real), incluindo segurança transacional, concorrência, isolamento Demo/DRY RUN/Real, troca/retirada/trancamento em simulador, migração v6.x→v7.x, catálogo, otimizador de grade, calendário BR, benchmarks, avisos, Telegram, terminal e API Web. Os de navegador (`tests/test_web_e2e*.py`) usam o Playwright e são pulados quando ele não está instalado. Todos os testes usam um **SIGAA simulado**, sem rede real e sem credenciais reais. Os testes de longa duração ficam fora da suíte padrão (`SIGAA_SNIPER_LONGO=<minutos>` e `SIGAA_SNIPER_LONGO_PARADO=<minutos>`).
 
 > [!CAUTION]
 > Os testes automatizados **não substituem uma operação real no SIGAA**: login e matrícula com uma conta real e o uso numa janela real de matrícula não fazem parte deles.

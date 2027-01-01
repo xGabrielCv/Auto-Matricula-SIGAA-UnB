@@ -129,6 +129,8 @@ STATUS_INDISPONIVEL = {429, 500, 502, 503, 504}
 MAX_AVISOS_LOGIN = 5
 RE_MANUTENCAO = re.compile(r"em manuten[cç][aã]o|sistema (?:temporariamente )?indispon[ií]vel|"
                            r"servi[cç]o indispon[ií]vel|service unavailable", re.I)
+# Sinais de que o SIGAA leu os dados e não deixou entrar. Página vazia, cortada ou ilegível não é recusa.
+RE_RECUSA_LOGIN = re.compile(r"senha|inv[aá]lid|incorret|n[ãa]o autorizad|credenciais|type=[\"']?password", re.I)
 RE_CAPTCHA = re.compile(r"g-recaptcha|h-captcha|cf-turnstile|(?:name|id)=[\"'][^\"']*captcha", re.I)
 RE_ACAO_MATRICULA_EXTRA = re.compile(r"'([^'\\]*matriculaExtraordinaria\.iniciar[^'\\]*)'")
 ACAO_MATRICULA_EXTRA_PADRAO = "menu_form_menu_discente_discente_menu:A]#{ matriculaExtraordinaria.iniciar}"
@@ -137,6 +139,7 @@ ACAO_MATRICULA_EXTRA_PADRAO = "menu_form_menu_discente_discente_menu:A]#{ matric
 class ResultadoLogin(NamedTuple):
     """`motivo`: "ok"; "rede" (sem resposta útil: vale tentar de novo); "recusado"
     (o SIGAA respondeu e não deixou entrar: insistir arrisca bloquear a conta);
+    "inesperado" (página vazia ou irreconhecível: pode ser sobrecarga; poucas tentativas);
     "captcha" (o SIGAA pediu verificação humana: só a pessoa resolve, no navegador)."""
     motivo: str
     detalhe: str = ""
@@ -186,11 +189,14 @@ async def autenticar(client: httpx.AsyncClient, urls: Dict[str, str], credenciai
         campo = soup.find("input", attrs={"name": nome})
         if campo:
             tokens[nome] = campo.get("value", "")
-    resp_login = await client.post(
-        urls["cas_login"],
-        data={"username": credenciais.usuario, "password": credenciais.senha, "submit": "Submit", **tokens},
-        headers={"Referer": str(resp.url)},
-    )
+    if tokens or soup.find("input", attrs={"type": "password"}):
+        resp_login = await client.post(
+            urls["cas_login"],
+            data={"username": credenciais.usuario, "password": credenciais.senha, "submit": "Submit", **tokens},
+            headers={"Referer": str(resp.url)},
+        )
+    else:  # sem formulário: a sessão ainda vale ou a página veio quebrada. A senha não é enviada; o portal decide.
+        resp_login = resp
     if resp_login.status_code in STATUS_INDISPONIVEL:
         return ResultadoLogin("rede", f"autenticação respondeu HTTP {resp_login.status_code}")
     await passar_avisos(client, resp_login, urls["sigaa_base"])
@@ -204,7 +210,9 @@ async def autenticar(client: httpx.AsyncClient, urls: Dict[str, str], credenciai
         return ResultadoLogin("rede", "o SIGAA informou manutenção")
     if RE_CAPTCHA.search(resp_login.text) or RE_CAPTCHA.search(portal.text):
         return ResultadoLogin("captcha", "o SIGAA pediu uma verificação humana (CAPTCHA)")
-    return ResultadoLogin("recusado", "login recusado pelo SIGAA")
+    if RE_RECUSA_LOGIN.search(portal.text) or (resp_login is not resp and RE_RECUSA_LOGIN.search(resp_login.text)):
+        return ResultadoLogin("recusado", "login recusado pelo SIGAA")
+    return ResultadoLogin("inesperado", "o SIGAA devolveu uma página vazia ou irreconhecível no login")
 
 
 class SessaoPublicaSigaa:

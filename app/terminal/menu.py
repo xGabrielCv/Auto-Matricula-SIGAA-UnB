@@ -1080,6 +1080,7 @@ def menu_diagnostico():
         opcao("[2] Testar conectividade em camadas (Internet → SIGAA → ...)")
         opcao("[3] Ver eventos recentes (Central de Logs em linguagem simples)")
         opcao("[4] Histórico de execuções")
+        opcao("[9] Linha do tempo de uma execução")
         opcao("[6] Assistente de solução de problemas e recomendações")
         opcao("[7] Páginas capturadas (dados pessoais mascarados)")
         opcao("[8] Gerar pacote de suporte (.zip sem dados pessoais)")
@@ -1111,6 +1112,8 @@ def menu_diagnostico():
             menu_paginas_capturadas()
         elif escolha == "8":
             menu_pacote_suporte()
+        elif escolha == "9":
+            menu_linha_do_tempo()
         elif escolha == "5":
             return
 
@@ -1480,6 +1483,50 @@ def menu_historico():
             cabecalho("Relatório da execução")
             print(texto_relatorio(detalhe["resumo"]) if detalhe else "Execução não encontrada.")
             pausar()
+
+
+def _escolher_da_lista(titulo: str, itens: list, atual: int = 0) -> int:
+    """Lista numerada; ENTER em branco mantém a escolha atual."""
+    for n, item in enumerate(itens, start=1):
+        print(f"  [{n}] {item}")
+    r = input(f"{titulo} (ENTER mantém): ").strip()
+    return int(r) - 1 if r.isdecimal() and 1 <= int(r) <= len(itens) else atual
+
+
+def menu_linha_do_tempo():
+    """A mesma linha do tempo da Web e da janela: só o que conta a história da execução."""
+    from app.dashboard.linha_do_tempo import CATEGORIAS_LINHA, PERIODOS, filtrar, linha_do_tempo, tentativas_da_execucao
+    from app.terminal.acompanhamento import imprimir_linha_do_tempo
+    from app.utils.paths import caminho
+    execucao, tipo, periodo, tudo = None, 0, 0, False
+    tipos = ["Todos os eventos", *CATEGORIAS_LINHA.values()]
+    while True:
+        cabecalho("Linha do tempo")
+        dados = linha_do_tempo(caminho("data", "sigaa_sniper_audit.json"), execucao)
+        itens = filtrar(dados["itens"], ["", *CATEGORIAS_LINHA][tipo], list(PERIODOS.values())[periodo])
+        if dados["itens"]:
+            mostrados = itens if tudo else itens[-30:]
+            print(f"Execução {dados['execucao_id']} — {tipos[tipo]} · {list(PERIODOS)[periodo]} — "
+                  f"{len(mostrados)} de {len(itens)} evento(s)\n")
+            imprimir_linha_do_tempo(mostrados, tentativas_da_execucao(dados["execucao_id"]))
+        else:
+            print("Nenhum evento marcante ainda. Inicie uma execução: início, logins, vagas, tentativas e erros aparecem aqui.")
+        opcao("[1] Escolher outra execução")
+        opcao("[2] Escolher o tipo de evento")
+        opcao("[3] Escolher o período")
+        opcao("[4] Mostrar só os 30 mais recentes" if tudo else "[4] Mostrar todos")
+        opcao("[5] Voltar")
+        escolha = ler_escolha()
+        if escolha == "1" and dados["execucoes"]:
+            execucao = dados["execucoes"][_escolher_da_lista("Execução", dados["execucoes"], dados["execucoes"].index(dados["execucao_id"]))]
+        elif escolha == "2":
+            tipo = _escolher_da_lista("Tipo", tipos, tipo)
+        elif escolha == "3":
+            periodo = _escolher_da_lista("Período", list(PERIODOS), periodo)
+        elif escolha == "4":
+            tudo = not tudo
+        elif escolha == "5":
+            return
 
 
 def menu_eventos():

@@ -193,6 +193,7 @@ def _regras_parou(ctx) -> List[Dict[str, str]]:
                         "historico", "sugestao")]
     texto = MOTIVOS_FIM.get(motivo, motivo)
     acoes = {
+        "login_inesperado": ("Entre no SIGAA pelo navegador e veja se ele abre normalmente.", "credenciais"),
         "login_recusado": ("Confira matrícula e senha.", "credenciais"),
         "sem_workers": ("Nenhum worker conseguiu continuar. Confira as credenciais e rode o teste de conectividade.", "diagnostico"),
         "dados_incorretos": ("Confira CPF e data de nascimento.", "credenciais"),

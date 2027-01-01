@@ -126,7 +126,7 @@ def _interpretar(msg: str, worker: str, registro: Optional[dict] = None) -> tupl
     if eh("vaga_detectada", "🚨 VAGA DETECTADA"):
         alvo = alvo_de(r"-> ([A-Z0-9-]+)", "uma disciplina")
         vagas = campo("vagas", r"\((\d+) vaga")
-        return (f"Vaga encontrada em {alvo}!", f"O SIGAA indicou {vagas or 'pelo menos uma'} vaga disponível em {alvo}. O programa vai agir de acordo com o modo configurado (matrícula automática ou apenas monitoramento).", "SUCESSO")
+        return (f"Vaga encontrada em {alvo}!", f"O SIGAA indicou {f'{vagas} vaga(s) disponíveis' if vagas else 'pelo menos uma vaga'} em {alvo}. O programa vai agir de acordo com o modo configurado (matrícula automática ou apenas monitoramento).", "SUCESSO")
 
     if eh("tentativa_iniciada", "🎯 ASSUMINDO O TIRO"):
         alvo = alvo_de(r"PARA ([A-Z0-9-]+)")
@@ -167,10 +167,11 @@ def _interpretar(msg: str, worker: str, registro: Optional[dict] = None) -> tupl
     if eh("login_ok", "✅ Login concluído"):
         return ("Login realizado com sucesso", f"{worker} entrou no SIGAA normalmente e está pronto para monitorar.", "SISTEMA")
 
-    if evento == "login_erro" and registro.get("motivo") in ("recusado", "captcha", "rede"):
+    if evento == "login_erro" and registro.get("motivo") in ("recusado", "captcha", "rede", "inesperado"):
         return {
             "recusado": ("Login recusado", "O SIGAA não aceitou a matrícula ou a senha. O programa não insiste, para não bloquear a conta.", "SEGURANCA"),
             "captcha": ("Verificação humana pedida", "O SIGAA pediu um CAPTCHA. Entre uma vez pelo navegador e inicie de novo.", "SEGURANCA"),
+            "inesperado": ("Login com página irreconhecível", f"O SIGAA devolveu a {worker} uma página vazia ou quebrada no login. Ação: o programa espera e tenta de novo, poucas vezes.", "REDE"),
             "rede": ("Login sem resposta", f"O SIGAA não atendeu o login de {worker} agora. Ação: o programa espera e tenta de novo.", "REDE"),
         }[registro["motivo"]]
 

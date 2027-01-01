@@ -27,6 +27,7 @@ MOTIVOS_FIM = {
     "erro": "Encerrada por um erro",
     "fim_agendado": "Encerrada no horário de término agendado",
     "login_recusado": "Encerrada: o SIGAA recusou o login (confira matrícula e senha)",
+    "login_inesperado": "Encerrada: o SIGAA devolveu páginas irreconhecíveis no login (confira pelo navegador)",
     "captcha_login": "Encerrada: o SIGAA pediu uma verificação humana (CAPTCHA) no login",
     "limite_atingido": "Concluída: o limite de matrículas escolhido foi atingido",
     "dados_incorretos": "Parada por segurança: o SIGAA recusou os dados de confirmação (senha, CPF ou data de nascimento)",

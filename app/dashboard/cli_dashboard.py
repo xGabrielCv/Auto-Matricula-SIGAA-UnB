@@ -12,6 +12,7 @@ from rich.align import Align
 from rich.console import Console, Group
 from rich.layout import Layout
 from rich.live import Live
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -100,7 +101,7 @@ def gerar_tabela_workers(coletor: ColetorMetricas) -> Panel:
         err_c = w["erros_count"]
         str_erros = f"[bold red]{err_c}[/]" if err_c > 0 else "[dim]0[/]"
 
-        table.add_row(f"[bold]{w_id}[/]", str_erros, str(w["buscas_feitas"]), w["ultima_acao"], str_lat, str_ocioso)
+        table.add_row(f"[bold]{w_id}[/]", str_erros, str(w["buscas_feitas"]), escape(w["ultima_acao"]), str_lat, str_ocioso)
 
     return Panel(table, title="[bold white]🤖 ESQUADRÃO DE SNIPERS[/]", style="cyan")
 
@@ -109,14 +110,14 @@ def gerar_painel_vagas(coletor: ColetorMetricas) -> Panel:
     m = coletor.snapshot()
     if not m["registro_vagas"]:
         return Panel(Align.center("\n[dim italic]Aguardando o surgimento de vagas...[/]"), title="[bold green]🎯 REGISTRO DE EVENTOS (VAGAS)[/]", style="green")
-    return Panel("\n".join(m["registro_vagas"]), title="[bold green]🎯 REGISTRO DE EVENTOS (VAGAS)[/]", style="green")
+    return Panel(escape("\n".join(m["registro_vagas"])), title="[bold green]🎯 REGISTRO DE EVENTOS (VAGAS)[/]", style="green")
 
 
 def gerar_painel_erros(coletor: ColetorMetricas) -> Panel:
     m = coletor.snapshot()
     if not m["log_erros"]:
         return Panel(Align.center("\n[dim green]Sistema rodando liso e sem falhas.[/]"), title="[bold red]⚠️ EXCEÇÕES E FALHAS[/]", style="red")
-    return Panel("\n".join(m["log_erros"]), title="[bold red]⚠️ EXCEÇÕES E FALHAS[/]", style="red")
+    return Panel(escape("\n".join(m["log_erros"])), title="[bold red]⚠️ EXCEÇÕES E FALHAS[/]", style="red")
 
 
 COR_ESTADO_ALVO = {"vaga": "bold green", "matriculada": "bold green", "simulada": "green", "tentando": "bold yellow",
@@ -136,10 +137,10 @@ def gerar_painel_alvos(snap: dict) -> Panel:
         alvos = sorted(alvos, key=lambda a: a["estado"] not in COR_ESTADO_ALVO)
     for a in alvos[:MAX_ALVOS]:
         cor = COR_ESTADO_ALVO.get(a["estado"], "white")
-        table.add_row(a["chave"], f"[{cor}]{a['estado_rotulo']}[/]", "—" if a["vagas"] is None else str(a["vagas"]),
+        table.add_row(escape(a["chave"]), f"[{cor}]{a['estado_rotulo']}[/]", "—" if a["vagas"] is None else str(a["vagas"]),
                       tempo_relativo(a["ultima_leitura"]), str(a["buscas"]), str(a["vagas_vistas"]))
     resto = len(alvos) - MAX_ALVOS
-    return Panel(table, title=f"[bold white]📚 DISCIPLINAS — {descrever_fase(snap)['texto']}[/]", style="magenta",
+    return Panel(table, title=f"[bold white]📚 DISCIPLINAS — {escape(descrever_fase(snap)['texto'])}[/]", style="magenta",
                  subtitle=f"e mais {resto} disciplina(s) em busca" if resto > 0 else None)
 
 

@@ -2,6 +2,25 @@
 
 Todas as mudanças notáveis do projeto são documentadas neste arquivo.
 
+## [8.3.0] — 2026-12-31
+
+### 🐛 Correções no motor
+- **Duas alternativas do mesmo grupo**: se a resposta de uma confirmação se perdesse, o programa podia confirmar também a outra turma do grupo (ou passar do limite de matrículas). Agora a dúvida segura as alternativas até o portal mostrar se a primeira valeu.
+- **Resposta vazia ou irreconhecível na confirmação** é conferida no portal, em vez de contar como falha e ser tentada de novo.
+- **SIGAA instável na hora do login**: uma página vazia ou cortada encerrava a execução como "senha recusada". Agora o programa espera e tenta de novo.
+- **Já matriculado**: se o SIGAA diz que você já tem a disciplina, as alternativas do grupo saem da busca.
+
+### 🐛 Correção na interface gráfica
+- **"Algo deu errado" ao abrir**: desde a 8.2.0, a janela mostrava um erro (`could not convert string to float`) junto com o aviso legal. Ele não impedia o uso, mas atrapalhava a primeira abertura.
+
+### 🐛 Correções no terminal
+- Um texto com colchetes numa mensagem de erro derrubava o painel ao vivo e a tela de eventos.
+- Se o painel não puder ser desenhado, a execução continua na tela em linhas de log. Antes o programa voltava ao menu com a busca rodando sem controle.
+
+### ✨ Novidades
+- **Linha do tempo da execução** também na interface gráfica e no terminal.
+- Testes que fazem o SIGAA simulado falhar ao acaso e conferem o que nunca pode acontecer.
+
 ## [8.2.0] — 2026-12-31
 
 ### ✨ Novidades

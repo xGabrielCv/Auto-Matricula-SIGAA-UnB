@@ -90,6 +90,7 @@ class TelaDashboard(ttk.Frame):
         self.btn_resumo = ttk.Button(topo, text="📋 Resumo da execução", command=self._ver_resumo, state="disabled")
         self.btn_resumo.pack(side="right", padx=(0, 10))
         ttk.Button(topo, text="📈 Gráficos", command=self._ver_graficos).pack(side="right", padx=(0, 10))
+        ttk.Button(topo, text="🕒 Linha do tempo", command=self._ver_linha_do_tempo).pack(side="right", padx=(0, 10))
         self.lbl_saude = ttk.Label(topo, text="—", font=("Segoe UI", 10, "bold"))
         self.lbl_saude.pack(side="right", padx=(0, 10))
 
@@ -209,6 +210,10 @@ class TelaDashboard(ttk.Frame):
             motor = getattr(self.app, "_motor", None)
             return motor.snapshot() if motor is not None and hasattr(motor, "snapshot") else None
         return JanelaAoVivo(self, snapshot)
+
+    def _ver_linha_do_tempo(self):
+        from app.gui.linha_do_tempo import JanelaLinhaDoTempo
+        return JanelaLinhaDoTempo(self, lambda: getattr(self.app, "_motor", None))
 
     def _atualizar(self):
         for linha in self.tailer.read_new_lines():

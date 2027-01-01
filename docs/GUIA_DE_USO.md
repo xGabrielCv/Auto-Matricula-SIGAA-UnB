@@ -125,7 +125,7 @@ Na Web e na interface gráfica essas opções ficam na tela **Execução**, em *
 
 **Matrícula real:** com o DRY RUN desligado, os três modos pedem uma confirmação extra antes de começar (no terminal, digite `SIM`).
 
-**Confirmação sem resposta:** se o SIGAA não responder depois que a matrícula foi enviada, o programa confere suas turmas no portal antes de tentar de novo e avisa para você conferir também.
+**Confirmação sem resposta:** se o SIGAA não responder depois que a matrícula foi enviada, ou devolver uma página irreconhecível, o programa confere suas turmas no portal antes de tentar de novo e avisa para você conferir também. Enquanto não souber se aquela matrícula valeu, ele não confirma outra turma do mesmo grupo nem passa do limite de matrículas.
 
 **Ritmo automático:** quando as respostas do SIGAA demoram mais que o normal, o intervalo entre as buscas cresce sozinho (até 4 vezes) e volta aos poucos. O Dashboard mostra quando isso acontece.
 
@@ -156,7 +156,7 @@ Acompanha a execução em tempo real. Na Interface Web ele tem quatro abas:
 
 Ao terminar uma execução, o botão **📋 Resumo da execução** mostra o que aconteceu: duração, resultado de cada disciplina, buscas, vagas vistas, tentativas e erros. Uma cópia de cada resumo fica em `data/relatorios/` (os 50 mais recentes).
 
-A interface gráfica mostra o mesmo; os gráficos abrem em **Dashboard → 📈 Gráficos** e se atualizam sozinhos. No terminal, o painel ao vivo inclui a tabela de disciplinas e a tendência do último minuto (tempo de resposta e buscas por segundo), e o resumo é impresso quando a execução termina.
+A interface gráfica mostra o mesmo; os gráficos e a linha do tempo abrem em **Dashboard → 📈 Gráficos** e **🕒 Linha do tempo**. No terminal, a linha do tempo fica em **Diagnóstico → [9]**; o painel ao vivo inclui a tabela de disciplinas e a tendência do último minuto (tempo de resposta e buscas por segundo), e o resumo é impresso quando a execução termina.
 
 Qualquer número que o programa não consiga calcular com confiança aparece como "sem dados" em vez de mostrar um valor inventado.
 

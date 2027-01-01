@@ -53,7 +53,7 @@ from app.core.resource_monitor import medir_memoria_mb
 from app.dashboard.analise import (
     agrupar_erros, avaliar_saude, descrever_fase, series_grafico, sparklines, tempo_relativo,
 )
-from app.dashboard.linha_do_tempo import linha_do_tempo
+from app.dashboard.linha_do_tempo import linha_do_tempo, tentativas_da_execucao
 from app.dashboard.log_humano import CATEGORIAS, traduzir
 from app.dashboard.metrics import ColetorMetricas, LogTailer, formatar_uptime
 from app.utils.cleanup import limpar_debug_dumps, resumo_espaco_em_disco
@@ -1382,13 +1382,7 @@ class EstadoWeb(EstadoV7Mixin):
 
     def linha_do_tempo(self, execucao_id: str = "") -> Dict[str, Any]:
         dados = linha_do_tempo(self.caminho_log(), execucao_id or None)
-        motor = self._motor
-        if motor is not None and dados["execucao_id"] == getattr(motor, "execucao_id", None):
-            dados["tentativas"] = motor.tentativas_publicas() if hasattr(motor, "tentativas_publicas") else []
-        else:
-            from app.core.relatorios import carregar_relatorio
-            resumo = carregar_relatorio(dados["execucao_id"]) if dados["execucao_id"] else None
-            dados["tentativas"] = (resumo or {}).get("tentativas", [])
+        dados["tentativas"] = tentativas_da_execucao(dados["execucao_id"], self._motor)
         return dados
 
     # ── Experimental ──────────────────────────────────────────────────────

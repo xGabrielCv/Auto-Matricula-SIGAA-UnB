@@ -161,7 +161,7 @@ def _quebrar_barra(evento) -> None:
     for w, _info in itens:
         if hasattr(w, "_quebra_original"):
             w.configure(wraplength=w._quebra_original)
-    borda = [int(float(str(p))) for p in barra.tk.splitlist(str(barra.cget("padding")) or "0")]
+    borda = [int(float(str(p))) for p in barra.tk.splitlist(barra.cget("padding") or "0")]
     esq, topo = borda[0], borda[1 % len(borda)]
     livre = barra.winfo_width() - esq - borda[2 if len(borda) > 2 else 0]
     espaco = {w: sum(_par(info["padx"])) + 2 * int(str(info["ipadx"])) for w, info in itens}

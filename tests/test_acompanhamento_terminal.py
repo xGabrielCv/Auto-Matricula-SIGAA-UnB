@@ -3,6 +3,7 @@ tecla Q, alternância painel/log com D e modo sem teclado (entrada redirecionada
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -226,3 +227,49 @@ def test_painel_do_terminal_com_muitas_disciplinas_mostra_primeiro_as_com_vaga()
     console.print(gerar_painel_alvos({"alvos": alvos, "workers": [], "num_workers": 6, "inicio": 1, "fim": None, "fase": "monitorando"}))
     texto = console.export_text()
     assert "D11" in texto and "e mais 4 disciplina(s)" in texto
+
+
+def test_texto_com_colchetes_nao_quebra_o_terminal(capsys):
+    """Regressão: "[/algo]" numa mensagem de erro era lido como formatação e derrubava a tela."""
+    from types import SimpleNamespace
+    from rich.console import Console
+    from app.dashboard.cli_dashboard import gerar_painel_erros
+    from app.dashboard.metrics import ColetorMetricas
+    coletor = ColetorMetricas()
+    coletor.stats["log_erros"].appendleft("W1: falha em [/sigaa/x] e [VERIFICACAO]")
+    console = Console(record=True, width=100, legacy_windows=False, file=open(os.devnull, "w", encoding="utf-8"))
+    console.print(gerar_painel_erros(coletor))
+    assert "[/sigaa/x] e [VERIFICACAO]" in console.export_text()
+    acompanhamento.imprimir_eventos([SimpleNamespace(categoria="REDE", timestamp="22:00:00", worker="W1", titulo="[b]", corpo="[/x] fora")])
+    assert "[/x] fora" in capsys.readouterr().out
+
+
+def test_falha_ao_desenhar_o_painel_nao_abandona_a_execucao(raiz_temporaria, monkeypatch):
+    """Regressão: o erro voltava ao menu com o motor ainda rodando, sem nenhum controle na tela."""
+    from app.dashboard import cli_dashboard
+
+    def quebrar(*_a, **_k):
+        raise ValueError("desenho")
+    monkeypatch.setattr(cli_dashboard, "atualizar_layout", quebrar)
+    monkeypatch.setattr(acompanhamento, "LeitorTeclas", TeclasFalsas)
+    TeclasFalsas.sequencia = [None, None, "q"]
+    motor, mensagens = MotorFalso(), []
+    assert acompanhamento.acompanhar_execucao(motor, entrada_interativa=True, imprimir=mensagens.append) is None
+    assert motor.parado_por_pedido and any("A execução continua" in m for m in mensagens)
+
+
+def test_linha_do_tempo_no_terminal(raiz_temporaria, monkeypatch, capsys):
+    from app.terminal import menu
+    pasta = raiz_temporaria / "data"
+    pasta.mkdir(exist_ok=True)
+    base = {"level": "INFO", "worker": "MAIN", "execucao_id": "exec-1"}
+    linhas = [{**base, "timestamp": "2026-12-31 10:00:00.000", "evento": "sessao_iniciada", "message": "SESSAO_INICIADA id=exec-1"},
+              {**base, "timestamp": "2026-12-31 11:59:00.000", "level": "ERROR", "worker": "W1", "evento": "falha_rede", "message": "Falha de rede [/x]"},
+              {**base, "timestamp": "2026-12-31 11:59:10.000", "level": "ERROR", "worker": "W2", "evento": "falha_rede", "message": "Falha de rede [/x]"}]
+    (pasta / "sigaa_sniper_audit.json").write_text("".join(json.dumps(x) + "\n" for x in linhas), encoding="utf-8")
+    respostas = iter(["3", "2", "2", "7", "1", "", "5"])  # última hora; só erros; mantém a execução; voltar
+    monkeypatch.setattr("builtins.input", lambda *_a: next(respostas))
+    monkeypatch.setattr(menu, "limpar_tela", lambda: None)
+    menu.menu_linha_do_tempo()
+    saida = capsys.readouterr().out
+    assert "2 de 2 evento(s)" in saida and "1 de 1 evento(s)" in saida and "×2" in saida

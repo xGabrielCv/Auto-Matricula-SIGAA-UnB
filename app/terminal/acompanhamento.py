@@ -86,8 +86,12 @@ def acompanhar_execucao(motor, entrada_interativa: Optional[bool] = None,
         try:
             while executor.em_execucao():
                 if modo_painel:
-                    modo_painel = _loop_painel(motor, executor, tailer, coletor, teclas, silenciar_console,
-                                               lambda: parando)
+                    try:
+                        modo_painel = _loop_painel(motor, executor, tailer, coletor, teclas, silenciar_console, lambda: parando)
+                    except Exception as e:  # a tela falhou, a execução não: segue nas linhas de log, com as mesmas teclas
+                        motor.log.debug("Painel do terminal falhou", exc_info=True)
+                        imprimir(f"\nO painel não pôde ser desenhado ({type(e).__name__}). A execução continua.")
+                        modo_painel = False
                     if not executor.em_execucao():
                         break
                     if modo_painel is None:  # Q pressionado dentro do painel
@@ -144,11 +148,12 @@ def _loop_painel(motor, executor, tailer, coletor, teclas, silenciar_console, es
     layout = montar_layout(com_rodape=True, qtd_alvos=len(motor.snapshot()["alvos"]) if tem_snapshot else 0)
     silenciar_console(True)
     try:
-        with Live(layout, console=console, refresh_per_second=4, screen=False):
+        with Live(layout, console=console, auto_refresh=False) as tela:
             while executor.em_execucao():
                 for linha in tailer.read_new_lines():
                     coletor.processar_linha(linha, ao_vivo=True)
                 atualizar_layout(layout, coletor, _rodape(motor, esta_parando()), motor.snapshot() if tem_snapshot else None, console.size)
+                tela.refresh()  # aqui, e não numa thread do rich: um erro de desenho precisa chegar a quem trata
                 tecla = teclas.ler()
                 if tecla == "p":
                     alternar_pausa(motor, executor)
@@ -177,6 +182,7 @@ def eventos_recentes(limite: int = 30, texto: str = "", categoria: str = "") -> 
 
 
 def imprimir_eventos(eventos) -> None:
+    from rich.markup import escape
     from rich.table import Table
 
     from app.dashboard.cli_dashboard import criar_console
@@ -190,8 +196,27 @@ def imprimir_eventos(eventos) -> None:
     tabela.add_column("Evento")
     for e in eventos:
         cor = cores.get(e.categoria, "white")
-        tabela.add_row(str(e.timestamp)[-8:], e.worker, f"[{cor}]{e.categoria}[/]", f"[b]{e.titulo}[/]\n[dim]{e.corpo}[/]")
+        tabela.add_row(str(e.timestamp)[-8:], e.worker, f"[{cor}]{e.categoria}[/]", f"[b]{escape(e.titulo)}[/]\n[dim]{escape(e.corpo)}[/]")
     criar_console().print(tabela)
 
 
-__all__ = ["acompanhar_execucao", "eventos_recentes", "imprimir_eventos", "CATEGORIAS"]
+def imprimir_linha_do_tempo(itens, tentativas) -> None:
+    from rich.markup import escape
+    from rich.table import Table
+
+    from app.dashboard.cli_dashboard import criar_console
+    from app.dashboard.linha_do_tempo import texto_etapas
+    cores = {"aviso": "yellow", "erro": "red", "destaque": "bold green"}
+    tabela = Table(expand=True, box=None, header_style="bold")
+    tabela.add_column("Hora", no_wrap=True)
+    tabela.add_column("O que aconteceu", ratio=2)
+    tabela.add_column("Detalhe", ratio=3)
+    for i in itens:
+        tom = cores.get(i["nivel"], "white")
+        etapas = texto_etapas(tentativas, i["tentativa_id"]) if i["evento"] == "tentativa_concluida" else ""
+        tabela.add_row(i["hora"], f"[{tom}]{escape(i['titulo'])}[/]" + (f" ×{i['quantidade']}" if i["quantidade"] > 1 else ""),
+                       f"[dim]{escape(' '.join(i['detalhe'].split()))}[/]" + (f"\n[dim]Etapas: {escape(etapas)}[/]" if etapas else ""))
+    criar_console().print(tabela)
+
+
+__all__ = ["acompanhar_execucao", "eventos_recentes", "imprimir_eventos", "imprimir_linha_do_tempo", "CATEGORIAS"]
